@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Customise YotaPlugin-Nocheat.3gx (only the exact build whose SHA-256 is below).
 
-usage: patch_yota.py original.3gx custom.3gx
+usage: patch_yota.py original.3gx custom.3gx [NAME]
 
+- shows and uses NAME (4 ASCII letters, default Nova) instead of "Yota", also for the
+  folder and files on the SD card; only the addresses/names needed for updates are kept
 - no automatic checks/prompts when the menu is first opened
 - removes: feedback to the author, news and replies, the start-up check settings,
   the modified Luma3DS install/update entries and release notes
@@ -77,6 +79,28 @@ def shorten(old, new):
     d[off(a):off(a) + len(o)] = n.ljust(len(o), b'\0')
 shorten('このプラグインか拡張版 Luma3DS の、最近 10 個のアップデート内容を表示します。\nインターネットにつながっている必要があります。',
         'このプラグインの、最近 10 個のアップデート内容を表示します。\nインターネットにつながっている必要があります。')
+
+# 5. rename. Same length, so no string or file offset moves.
+NAME = sys.argv[3] if len(sys.argv) > 3 else 'Nova'
+assert len(NAME) == 4 and NAME.isascii() and NAME.isalpha()
+line = 'Discord: yota1430'.encode()          # about text; its tail is shared, so keep the length
+assert d.count(line) == 1
+i = d.index(line)
+d[i:i + len(line)] = 'カスタム版'.encode().ljust(len(line))
+for text in ('新しいバージョンがありますが、%sがありません。', '新しいバージョンがありますが、%sがありません',
+             'アップデート確認: %%s があるが %sが添付されていない'):
+    shorten(text.replace('%s', 'YotaPlugin-Nocheat.3gx ', 1) if '%%' not in text else text % 'YotaPlugin-Nocheat.3gx ',
+            text.replace('%s', '配布ファイル', 1) if '%%' not in text else text % '配布ファイル')
+asset = off(find('YotaPlugin-Nocheat.3gx', tail=True))   # file name looked up in the GitHub release
+at = d.find(b'Yota')
+while at >= 0:
+    keep = at == asset or d[at:at + 8] == b'Yota1430' or d[at - 9:at] == b'Yota1430/' or d[at - 2:at] == b'X-'   # URLs, HTTP headers
+    if not keep: d[at:at + 4] = NAME.encode()
+    at = d.find(b'Yota', at + 4)
+
+for net in ('https://api.github.com/repos/Yota1430/Yota-Plugin.3gx/releases/', 'Yota1430/Yota-Plugin.3gx',
+            'YotaPlugin-Nocheat.3gx'):
+    find(net, tail=True)                                 # raises if an update address was changed
 
 open(sys.argv[2], 'wb').write(d)
 print(sys.argv[2], len(d), 'bytes', hashlib.sha256(d).hexdigest())
