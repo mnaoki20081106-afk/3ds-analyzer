@@ -244,10 +244,12 @@ retext('かなを長押し : ゛ ゜ 小 を選択可能\n', 'help_touch')
 #    delete key right after a conversion: removes one character instead of going back to the kana
 put(0x0709514c, branch(0x0709514c, 0x07095268) & 0x0fffffff, branch(0x0709514c, 0x07095268))
 shorten('確定した直後に削除キー : かなに戻る\n', '')
-#    one-screen management of watchpoints and breakpoints (tools/flick/watch.c)
-for old, name in ((0x07062468, 'hook_wp'), (0x070194c0, 'hook_bp')): retarget(old, sym[name], *OTHER)
-for a, name in ((0x070626c4, 'hook_list'), (0x07062cfc, 'hook_detail'), (0x07019540, 'hook_list'), (0x07019980, 'hook_detail')):
-    put(a, branch(a, 0x070e2e80) | 0x01000000, call(a, name))
+#    one-screen settings of watchpoints and breakpoints (tools/flick/watch.c); the lists stay
+for a, old, name in ((0x070626c4, 0x070e2e80, 'hook_wp_list'), (0x07062cfc, 0x070e2e80, 'hook_wp_detail'),
+                     (0x07019540, 0x070e2e80, 'hook_bp_list'), (0x07019980, 0x070e2e80, 'hook_bp_detail'),
+                     (0x07062544, 0x070ae96c, 'hook_wp_info'), (0x0706286c, 0x070ae96c, 'hook_wp_info'),
+                     (0x07062878, 0x07003084, 'hook_wp_color')):
+    put(a, branch(a, old) | 0x01000000, call(a, name))
 put(0x070aed5c, word(0x070aed5c), jump(0x070aed5c, 'hook_free_slot'))
 i = ROMFS
 d[i:i] = bytes(bss) + blob

@@ -1,8 +1,9 @@
-/* One-screen management of watchpoints and breakpoints (included by flick.c).
+/* One-screen settings of a watchpoint or breakpoint (included by flick.c).
  *
- * hook_wp / hook_bp replace the two entries of the analysis folder. Everything that is not a
- * switch or a button here is still done by the original menus (wp_menu, bp_menu): they run with
- * the first answers given in advance (hook_*_list, hook_*_detail), so only the wanted part shows.
+ * The lists of the original menus (wp_menu, bp_menu) stay. Choosing an address in them opens the
+ * screens below instead of the original second list (hook_*_detail). What is not a switch or a
+ * button here is still done by the original menus: they run once more with the first answers
+ * given in advance (run_menu), so that only the wanted part shows.
  */
 extern u32  buttons_down;
 extern void scan_input(void), touch_pos(int *xy), pause_game(int), resume_game(int);
@@ -11,19 +12,22 @@ extern void use_screen(int top), end_frame(int), restore_screens(void), restore_
 extern void *bottom_screen;
 extern void number_make(void *box, const Str *title), number_free(void *box);
 extern int  number_ask(void *box, u32 *value, u32 start), list_choose(void *);
-extern int  readable(u32 addr, int), is_emulator(void);
+extern int  readable(u32 addr, int);
 extern void hex_editor(u32 addr, int);
 extern void wp_set(int slot, u32 addr, int size, int kind), wp_clear(int slot), wp_set_format(int slot, int);
 extern int  wp_set_stop(int slot, int on, Str *error);
-extern void wp_menu(void *), bp_menu(void *), bp_tidy(void);
+extern void wp_menu(void *), bp_menu(void *);
 extern int *bp_list[2];                                             /* order shown: indices into bp_table */
+
+extern int  wp_info(int slot, u32 *out);
+extern Str *color_code(Str *, const u32 *color);
 
 /* the look of the plugin's own Search screen: its windows, colours and small font */
 extern u8   window_top[], window_bottom[];
 extern void window_draw(void *), window_titled(void *, const Str *title), window_touch(void *, int down, const int *xy);
 extern int  window_closed(void *);
 extern void draw_small(const char *, int x, int *y, u32 color);     /* ASCII, 6 x 10 */
-extern const u32 col_field, col_disabled, col_field_border, col_tab, col_silver, col_on, col_menu_text;
+extern const u32 col_field, col_disabled, col_field_border, col_tab, col_silver, col_on, col_red, col_menu_text;
 
 /* fields of the original structures */
 extern u8 wp_slots[], bp_table[];
@@ -167,12 +171,7 @@ static void ui_bottom(void) { use_screen(0); window_draw(window_bottom); ui.n = 
 
 /* ---- answers for the original menus ---- */
 static struct { int running, list, detail; } script;
-static int answer(int *a, void *menu) {
-    if (!script.running) return list_choose(menu);
-    int r = *a; *a = -1; return r;
-}
-int hook_list(void *menu) { return answer(&script.list, menu); }
-int hook_detail(void *menu) { return answer(&script.detail, menu); }
+static int answer(int *a) { int r = *a; *a = -1; return r; }
 static void run_menu(void (*menu)(void *), int list, int detail) {
     script.running = 1; script.list = list; script.detail = detail;
     menu(0);
@@ -246,7 +245,7 @@ static void wp_address(int i) {
     str_free(&t); ui_reset();
     if (r < 0 || !a) return;
     Watch w = wp[i];
-    if (!w.addr) w.on = 1;                                          /* first address: starts at once */
+    if (!w.addr) { w.on = 1; w.format = a & 1 ? 0 : a & 2 ? 1 : 3; } /* first address: starts at once, 4 bytes if possible */
     if (a != w.addr) { w.addr = a; if (!w.on) { w.hits = w.unique = 0; WP(i, W_UNIQUE) = 0; } wp_change(i, &w); }
 }
 static void wp_hits(int i) {
@@ -256,15 +255,14 @@ static void wp_hits(int i) {
     if (off) {                                                      /* only shown as used, the hardware stays off */
         WP(i, W_ADDR) = w->addr; WP(i, W_SIZE) = wp_size(w, w->addr); WP(i, W_KIND) = w->kind;
     }
-    run_menu(wp_menu, i && WP(0, W_KIND) ? 2 : 1, 2);
+    run_menu(wp_menu, i && wp[0].addr ? 2 : 1, 2);
     if (off && WP(i, W_KIND)) WP(i, W_KIND) = 0;
 }
-enum { TAB = 1, ON = 4, ADDR, STOP, HITS, HEX, DEL, PREV, NEXT, ADD, CALLBACK, FORMAT = 20, KIND = 30 };
+enum { ON = 4, ADDR, STOP, HITS, HEX, DEL, CALLBACK, FORMAT = 20, KIND = 30 };
 
 static void wp_event(int id) {
     int i = wp_now; Watch w = wp[i];
-    if (id == TAB || id == TAB + 1) wp_now = id - TAB;
-    else if (id == UI_PREV || id == UI_NEXT) wp_now ^= 1;
+    if (id == UI_PREV || id == UI_NEXT) { if (wp[!i].addr) wp_now = !i; }
     else if (id == ON) {
         if (w.on) wp_off(i);
         else if (!w.addr) wp_address(i);
@@ -317,8 +315,7 @@ static void wp_draw(void) {
     text("\ue006 選ぶ  \ue000 決定  \ue004\ue005 WP0/WP1  \ue001 戻る", 40, 194, 360, col_menu_text);
 
     ui_bottom();
-    ui_tab(TAB, "WP0", !wp_now, 1, L, 25, 62);
-    ui_tab(TAB + 1, "WP1", wp_now, 1, L + 64, 25, 62);
+    text(wp_now ? "WP1" : "WP0", L, 27, R, col_menu_text);
     ui_switch(ON, "ウォッチポイント:", w->on, 49);
     text("アドレス:", L, 75, FIELD, col_menu_text);
     ui_panel(ADDR, FIELD, 73, R - FIELD, col_field);
@@ -334,18 +331,44 @@ static void wp_draw(void) {
     ui_button(HEX, "HEXエディターで開く", L, 194, 148, w->addr ? col_field : col_disabled, black);
     ui_button(DEL, "アドレスを削除", L + 152, 194, 112, w->addr ? del_col : col_disabled, w->addr ? col_white : black);
 }
-void hook_wp(void *entry) {
-    if (is_emulator()) { wp_menu(entry); return; }
+static void wp_screen(void) {
     int paused = ui_open();
     ui.sel = ON;
     for (;;) {
         wp_sync();
         int id = ui_input();
         if (id == UI_BACK) break;
-        if (id != UI_NONE) { wp_event(id); wp_sync(); if (closing()) break; }
+        if (id != UI_NONE) { wp_event(id); wp_sync(); if (closing() || !wp[wp_now].addr) break; }
         wp_draw(); end_frame(0);
     }
     ui_close(paused);
+}
+/* the list also has the watchpoints that are off: green = on, red = off, like the breakpoints */
+static int wp_listed;
+int hook_wp_info(int i, u32 *out) {
+    if (!script.running) wp_sync();
+    wp_listed = i;
+    if (wp_info(i, out)) return 1;
+    const Watch *w = &wp[i];
+    if (!w->addr) return 0;
+    out[0] = w->addr; out[1] = wp_size(w, w->addr); out[2] = w->kind; out[3] = 2; *(u8 *)(out + 4) = w->stop;
+    return 1;
+}
+Str *hook_wp_color(Str *s, const u32 *unused) { return color_code(s, wp[wp_listed].on ? &col_on : &col_red); }
+int hook_wp_list(void *menu) {
+    if (script.running) return answer(&script.list);
+    int r = list_choose(menu);
+    if (r > 0) wp_now = r == 2 || !wp[0].addr;
+    if (r) return r;
+    int i = hook_free_slot();                                       /* add: the address, then the screen */
+    if (i < 0 || wp[i].addr) say("追加できるアドレスは2個までです。");
+    else { wp_address(i); wp_sync(); if (wp[i].addr) { wp_now = i; wp_screen(); } }
+    return 99;                                                      /* not in the list: it is built again */
+}
+int hook_wp_detail(void *menu) {
+    if (script.running) return answer(&script.detail);
+    wp_screen();
+    return -1;
 }
 
 /* ---- breakpoints ---- */
@@ -354,10 +377,8 @@ static int bp_count(void) { return bp_list[1] - bp_list[0]; }
 
 static void bp_event(int id) {
     int n = bp_count(), i = bp_now + 1;
-    if ((id == PREV || id == UI_PREV) && n) bp_now = bp_now ? bp_now - 1 : n - 1;
-    else if ((id == NEXT || id == UI_NEXT) && n) bp_now = bp_now + 1 < n ? bp_now + 1 : 0;
-    else if (id == ADD) { run_menu(bp_menu, 0, -1); if (bp_count() > n) bp_now = bp_count() - 1; }
-    else if (!n) return;
+    if (id == UI_PREV) bp_now = bp_now ? bp_now - 1 : n - 1;
+    else if (id == UI_NEXT) bp_now = bp_now + 1 < n ? bp_now + 1 : 0;
     else if (id == ON) run_menu(bp_menu, i, 0);
     else if (id == STOP) run_menu(bp_menu, i, 1);
     else if (id == CALLBACK) run_menu(bp_menu, i, 2);
@@ -379,17 +400,8 @@ static void bp_draw(void) {
     text("\ue006 選ぶ  \ue000 決定  \ue004\ue005 前/次  \ue001 戻る", 40, 194, 360, col_menu_text);
 
     ui_bottom();
-    if (!n) {
-        text_mid("ブレークポイントはまだありません。", 160, 86, col_menu_text);
-        ui.sel = ADD;
-        ui_button(ADD, "ブレークポイントを追加", 70, 112, 180, col_field, black);
-        return;
-    }
     const u8 *b = bp_table + bp_list[0][bp_now] * 0x150;
-    ui_button(PREV, "", L, 25, 28, col_field, black); triangle(L + 9, 30, -1, black);
-    format(&s, "BP %d/%d", bp_now + 1, n); small(s.s, L + 62, 30, col_menu_text); str_free(&s);
-    ui_button(NEXT, "", L + 96, 25, 28, col_field, black); triangle(L + 106, 30, 1, black);
-    ui_button(ADD, "追加", L + 134, 25, 56, col_field, black);
+    format(&s, "BP %d/%d", bp_now + 1, n); text(s.s, L, 27, 260, col_menu_text); str_free(&s);
     ui_switch(ON, "ブレークポイント:", b[B_ON], 53);
     text("アドレス:", L, 81, FIELD, col_menu_text);
     int y = 84; format(&s, "%08X  (%08X)", BP(b, B_ADDR), BP(b, B_CODE)); draw_small(s.s, FIELD + 6, &y, col_menu_text); str_free(&s);
@@ -401,15 +413,25 @@ static void bp_draw(void) {
     ui_button(HITS, s.s, L, 161, R - L, BP(b, B_HITS) ? col_field : col_disabled, black); str_free(&s);
     ui_button(DEL, "ブレークポイントを削除", L, 194, R - L, del_col, col_white);
 }
-void hook_bp(void *entry) {
-    int paused = ui_open();
+static void bp_screen(void) {
+    int paused = ui_open(), n = bp_count();
     ui.sel = ON;
-    for (;;) {
-        bp_tidy();
+    while (n && bp_now < n) {
         int id = ui_input();
         if (id == UI_BACK) break;
-        if (id != UI_NONE) { bp_event(id); if (closing()) break; }
+        if (id != UI_NONE) { bp_event(id); if (closing() || bp_count() != n) break; }
         bp_draw(); end_frame(0);
     }
     ui_close(paused);
+}
+int hook_bp_list(void *menu) {
+    if (script.running) return answer(&script.list);
+    int r = list_choose(menu);
+    if (r > 0) bp_now = r - 1;
+    return r;
+}
+int hook_bp_detail(void *menu) {
+    if (script.running) return answer(&script.detail);
+    bp_screen();
+    return -1;
 }
