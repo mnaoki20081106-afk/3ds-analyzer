@@ -3,7 +3,7 @@
 
 usage: publish.py original-2.7.0.3gx MINOR "notes (shown on the console)" [JPDict.bin]
 
-Writes dist/vX/NovaPlugin.3gx, dist/latest and dist/releases (newest 10), in the JSON format
+Writes dist/vX/Mana.3gx (and a copy named NovaPlugin.3gx, which v2.8.0 looks for), dist/latest and dist/releases (newest 10), in the JSON format
 of the GitHub releases API that the plugin reads. Commit and push everything together.
 """
 import datetime, hashlib, json, os, shutil, subprocess, sys
@@ -19,8 +19,10 @@ old = json.load(open(listing, encoding='utf-8')) if os.path.exists(listing) else
 if any(int(r['tag_name'].split('.')[1]) >= minor for r in old):
     raise SystemExit(f'{tag} is not newer than {old[0]["tag_name"]}')
 os.makedirs(os.path.join(dist, tag))
-plugin = os.path.join(dist, tag, 'NovaPlugin.3gx')
-subprocess.run([sys.executable, '-I', os.path.join(here, 'patch_yota.py'), orig, plugin, 'Nova', repo, str(minor)], check=True)
+plugin = os.path.join(dist, tag, 'Mana.3gx')
+subprocess.run([sys.executable, '-I', os.path.join(here, 'patch_yota.py'), orig, plugin, 'Mana', repo, str(minor)], check=True)
+legacy = os.path.join(dist, tag, 'NovaPlugin.3gx')
+shutil.copyfile(plugin, legacy)
 dictionary = os.path.join(dist, 'JPDict.bin')
 if len(sys.argv) > 4: shutil.copyfile(sys.argv[4], dictionary)
 assert open(dictionary, 'rb').read(4) == b'JPD1'
@@ -32,7 +34,7 @@ def asset(path, url):
 
 now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 new = {'tag_name': tag, 'name': tag, 'draft': False, 'prerelease': False, 'published_at': now,
-       'assets': [asset(plugin, f'{raw}/{tag}/NovaPlugin.3gx'), asset(dictionary, f'{raw}/JPDict.bin')], 'body': notes}
+       'assets': [asset(plugin, f'{raw}/{tag}/Mana.3gx'), asset(legacy, f'{raw}/{tag}/NovaPlugin.3gx'), asset(dictionary, f'{raw}/JPDict.bin')], 'body': notes}
 for name, value in (('latest', new), ('releases', ([new] + old)[:10])):
     with open(os.path.join(dist, name), 'w', encoding='utf-8') as f:
         json.dump(value, f, ensure_ascii=False, separators=(',', ':'))

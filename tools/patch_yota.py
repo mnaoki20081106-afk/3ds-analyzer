@@ -3,7 +3,7 @@
 
 usage: patch_yota.py original.3gx custom.3gx [NAME] [OWNER/REPO] [MINOR]
 
-- shows and uses NAME (4 ASCII letters, default Nova) instead of "Yota", also for the
+- shows and uses NAME (4 ASCII letters, default Mana) instead of "Yota", also for the
   folder and files on the SD card; updates and the dictionary come from
   the dist/ folder on the default branch of OWNER/REPO (public), written by publish.py;
   raise MINOR for every new version so that consoles see it as newer
@@ -81,7 +81,7 @@ shorten('このプラグインか拡張版 Luma3DS の、最近 10 個のアッ�
         'このプラグインの、最近 10 個のアップデート内容を表示します。\nインターネットにつながっている必要があります。')
 
 # 5. rename. Same length, so no string or file offset moves.
-NAME = sys.argv[3] if len(sys.argv) > 3 else 'Nova'
+NAME = sys.argv[3] if len(sys.argv) > 3 else 'Mana'
 assert len(NAME) == 4 and NAME.isascii() and NAME.isalpha()
 line = 'Discord: yota1430'.encode()          # about text; its tail is shared, so keep the length
 assert d.count(line) == 1
@@ -119,7 +119,7 @@ assert refs(api, api + 30) == [0x07005d58]
 put(0x07005d58, api, raw)
 asset = find('YotaPlugin-Nocheat.3gx', tail=True)        # file name looked up in the release
 assert len(refs(asset, asset + 23)) == 4
-d[off(asset):off(asset) + 22] = f'{NAME}Plugin.3gx'.encode().ljust(22, b'\0')
+d[off(asset):off(asset) + 22] = f'{NAME}.3gx'.encode().ljust(22, b'\0')
 # unreachable modified-Luma3DS downloads: invalid account name (string tails are shared, keep them)
 shorten('3DS-WikiSearch/1.0 (https://github.com/Yota1430/Yota-Plugin.3gx)', '3DS-WikiSearch/1.0')
 assert d.count(b'Yota1430') == 2
