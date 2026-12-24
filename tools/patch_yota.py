@@ -4,7 +4,8 @@
 usage: patch_yota.py original.3gx custom.3gx
 
 - no automatic checks/prompts when the menu is first opened
-- removes: feedback to the author, "news and replies", the start-up check settings
+- removes: feedback to the author, "news and replies", the start-up check settings,
+  the modified Luma3DS install/update entries
 - keeps manual update checks, with a warning that an official update replaces this build
 """
 import hashlib, struct, sys
@@ -51,12 +52,10 @@ put(0x07037470, 0xe1a04000, 0xe12fff1e)  # bx lr
 put(0x0702d16c, 0xe3a00018, branch(0x0702d16c, 0x0702d1cc))
 put(0x0702d4e4, 0xe3a00018, branch(0x0702d4e4, 0x0702d53c))
 
-# 3. update folder: {update, news, dict, luma, luma update} -> without news
+# 3. update folder: {update, news, dict, luma, luma update} -> {update, dict}
 put(0x0702d3ac, 0xe58d90a0, 0xe58d909c)  # str r9, [sp, #0x9c]
-put(0x0702d3b0, 0xe58d309c, 0xe58d30a8)  # str r3, [sp, #0xa8]  (past the new end)
-put(0x0702d3b8, 0xe58d80a4, 0xe58d80a0)  # str r8, [sp, #0xa0]
-put(0x0702d3bc, 0xe58d30a8, 0xe58d30a4)  # str r3, [sp, #0xa4]
-put(0x0702d414, 0xe28ba014, 0xe28ba010)  # end = begin + 4 entries
+put(0x0702d3b0, 0xe58d309c, 0xe58d30a0)  # str r3, [sp, #0xa0]  (past the new end)
+put(0x0702d414, 0xe28ba014, 0xe28ba008)  # end = begin + 2 entries
 
 # 4. texts
 retarget(find('アップデート・お知らせ'), find('アップデート', tail=True), *OTHER)
