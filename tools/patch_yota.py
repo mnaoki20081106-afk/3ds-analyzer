@@ -156,5 +156,13 @@ for a in (0x07001e50, 0x070063d8, 0x07025f14, 0x07084224): put(a, 0xe3a03007, 0x
 assert [word(0x071729f0 + i) for i in (0, 4, 8)] == [2, 7, 0]
 put(0x071729f4, 7, MINOR)
 
+# 9. header checksum: Luma3DS adds up all words of code + rodata + data and refuses to load
+#    the plugin ("This plugin file is corrupted.") if the sum differs. Must stay the last step.
+def checksum():
+    offs, sizes = struct.unpack_from('<3I', d, 0x58), struct.unpack_from('<3I', d, 0x64)
+    image = b''.join(d[o:o + n] for o, n in zip(offs, sizes))
+    return sum(struct.unpack(f'<{len(image) // 4}I', image)) & 0xffffffff
+struct.pack_into('<I', d, 0x34, checksum())
+
 open(sys.argv[2], 'wb').write(d)
 print(sys.argv[2], len(d), 'bytes', hashlib.sha256(d).hexdigest())

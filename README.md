@@ -14,11 +14,12 @@
 |---|---|
 | `patch_yota.py` | 元の v2.7.0 の 3gx に変更を加えて、`Mana.3gx` を作る |
 | `publish.py` | 新しい版を作って `dist/` に置く。プッシュすると配信される |
+| `check_3gx.py` | 3DS のローダーと同じ方法で、ファイルが壊れていないか調べる(`pip install unicorn` が必要) |
 | `decompile.sh` ほか | 3gx を ELF に変換し、Ghidra で C と逆アセンブルに書き出す |
 
 ## 新しい版を配信する手順
 1. `patch_yota.py` に変更を加える
-2. `python3 tools/publish.py 元の.3gx 10 "変更の説明"` を実行する(10 は v2.**10**.0 の番号。前より大きくする)
+2. `python3 tools/publish.py 元の.3gx 11 "変更の説明"` を実行する(11 は v2.**11**.0 の番号。前より大きくする)
 3. `dist/` もまとめてコミットし、既定のブランチにプッシュする(反映まで 5 分ほどかかることがあります)
 
 元の 3gx は <https://github.com/Yota1430/Yota-Plugin.3gx/releases/download/v2.7.0/YotaPlugin-Nocheat.3gx> です。
