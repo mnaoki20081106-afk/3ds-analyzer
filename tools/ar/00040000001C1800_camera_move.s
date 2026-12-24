@@ -1,12 +1,14 @@
-@ Snack World: camera-relative move. hook1 replaces "bl 0x6f37c4" @6380f4, hook2 replaces "vstr s17,[r6,#0x31c]" @650314
+@ Snack World: camera-relative move and moon jump. Hooks: player input, camera yaw store, the two camera input functions
 .syntax unified
-@ build: tools/ar/routine.py THIS 792200 8B8E04 6380F4=EB02EDB2:move:bl 650314=EDC68AC7:cam key:8000=8B8E08:2 key:4000=8B8E0C:2
+@ build: tools/ar/routine.py THIS 792200 8B8E04 6380F4=EB02EDB2:move:bl 650314=EDC68AC7:cam 6536D0=E92D41F0:camin1 656EF0=E92D4070:camin2 key:8000=8B8E08:2 key:4000=8B8E0C:2
 .arm
 .fpu vfpv2
 .global _start
 @ extern game_input 0x6f37c4
 @ extern get_object 0x42268c
 @ extern camera_next 0x650318
+@ extern input1_next 0x6536d4
+@ extern input2_next 0x656ef4
 .equ FLAG, 0x008B8E00    @ frames to hold the camera
 @ FLAG+8 / +12: ZR / ZL held, set by the code's own key check (the game only sees
 @ these keys while its extra pad connection is up). Counted down here, so they expire.
@@ -156,6 +158,40 @@ cam:
     strpl r0,[r1]
     vstrmi s17,[r6,#0x31c]
     b camera_next
+@ the two camera input functions (camera, pad) run before "move": while B is held they
+@ must not see the d-pad (down = reset, up = zoom, left/right = turn)
+camin1:
+    adr ip,1f
+    b camin
+1:  push {r4-r8,lr}
+    b input1_next
+camin2:
+    adr ip,1f
+    b camin
+1:  push {r4-r6,lr}
+    b input2_next
+camin:
+    ldr r2,[r1,#0xbc]
+    tst r2,#0x80
+    bxeq ip
+    push {r4-r7,lr}
+    sub sp,sp,#4
+    mov r4,r1
+    ldr r5,[r1,#0xbc]
+    ldr r6,[r1,#0xc4]
+    ldr r7,[r1,#0xcc]
+    bic r2,r5,#0xf
+    str r2,[r1,#0xbc]
+    bic r2,r6,#0xf
+    str r2,[r1,#0xc4]
+    bic r2,r7,#0xf
+    str r2,[r1,#0xcc]
+    blx ip
+    str r5,[r4,#0xbc]
+    str r6,[r4,#0xc4]
+    str r7,[r4,#0xcc]
+    add sp,sp,#4
+    pop {r4-r7,pc}
 step: .float 12.0
 rise: .float 11.0
 zero: .float 0.0
