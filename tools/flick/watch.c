@@ -211,23 +211,22 @@ static void run_menu(void (*menu)(void *), int list, int detail) {
 /* ---- watchpoints ---- */
 /* what is shown; stays when the watchpoint is off, unlike the original slot */
 typedef struct { u32 addr, hits, unique; u8 on, format, kind, stop; } Watch;
-static Watch wp[2] = {{0, 0, 0, 0, 3, 2, 0}, {0, 0, 0, 0, 3, 2, 0}};
+static Watch wp[2] = {{0, 0, 0, 0, 2, 2, 0}, {0, 0, 0, 0, 2, 2, 0}};
 static int wp_now;
-static const char *const formats[] = {"1byte", "2byte", "3byte", "4byte", "Float", "String"};
+static const char *const formats[] = {"1byte", "2byte", "4byte", "Float", "String"};
 static const char *const kinds[] = {"Read", "Write", "両方"};
 
 static int wp_size(const Watch *w, u32 addr) {
-    return w->format < 4 ? w->format + 1 : w->format == 4 ? 4 : 4 - (int)(addr & 3);
+    return w->format < 4 ? w->format < 2 ? w->format + 1 : 4 : 4 - (int)(addr & 3);
 }
 /* the slots are also used by the hex editor, the search and the watchpoint analysis */
 static void wp_sync(void) {
     for (int i = 0; i < 2; i++) {
         Watch *w = &wp[i];
         if (!WP(i, W_KIND)) { w->on = 0; continue; }
-        int f = WP(i, W_FORMAT);
         w->on = 1; w->addr = WP(i, W_ADDR); w->kind = WP(i, W_KIND); w->stop = WP_STOP(i);
         w->hits = WP(i, W_HITS); w->unique = WP(i, W_UNIQUE);
-        w->format = f == 3 ? 4 : f == 4 ? 5 : WP(i, W_SIZE) - 1;
+        w->format = WP(i, W_FORMAT);
     }
 }
 /* used instead of the original: a slot without a remembered address first */
@@ -242,11 +241,10 @@ static void wp_off(int i) {
     WP(i, W_HITS) = hits; WP(i, W_UNIQUE) = unique;                 /* the records themselves are not cleared */
 }
 static void wp_on(int i) {
-    static const u8 original[] = {0, 1, 2, 2, 3, 4};
     Watch w = wp[i]; Str e;
     if (WP(i, W_KIND)) wp_clear(i);
     wp_set(i, w.addr, wp_size(&w, w.addr), w.kind);
-    wp_set_format(i, original[w.format]);
+    wp_set_format(i, w.format);
     if (w.stop) {
         str_make(&e, "");
         if (!wp_set_stop(i, 1, &e)) ask(&e, 0); else str_free(&e);
@@ -258,7 +256,7 @@ static int wp_fits(const Watch *w) {
     if (!readable(w->addr, 3)) { say("有効なアドレスではありません。"); return 0; }
     if ((w->addr & 3) + wp_size(w, w->addr) <= 4) return 1;
     say("4 バイト境界をまたぐので、この組み合わせでは監視できません。\n\n"
-        "2byte: 末尾が 0~2、4~6、8~A、C~E\n3byte: 末尾が 0、1、4、5、8、9、C、D\n4byte・Float: 末尾が 0、4、8、C");
+        "2byte: 末尾が 0~2、4~6、8~A、C~E\n4byte・Float: 末尾が 0、4、8、C");
     return 0;
 }
 static void wp_change(int i, const Watch *w) {                      /* changed settings: used at once when on */
@@ -274,7 +272,7 @@ static void wp_address(int i) {
     str_free(&t); ui_reset();
     if (r < 0 || !a) return;
     Watch w = wp[i];
-    if (!w.addr) { w.on = 1; w.format = a & 1 ? 0 : a & 2 ? 1 : 3; } /* first address: starts at once, 4 bytes if possible */
+    if (!w.addr) { w.on = 1; w.format = a & 1 ? 0 : a & 2 ? 1 : 2; } /* first address: starts at once, 4 bytes if possible */
     if (a != w.addr) { w.addr = a; if (!w.on) { w.hits = w.unique = 0; WP(i, W_UNIQUE) = 0; } wp_change(i, &w); }
 }
 static void wp_hits(int i) {
@@ -298,7 +296,7 @@ static void wp_event(int id) {
         else if (!w.addr) wp_address(i);
         else { w.on = 1; wp_change(i, &w); }
     } else if (id == ADDR) wp_address(i);
-    else if (id >= FORMAT && id < FORMAT + 6) { if (w.format != id - FORMAT) { w.format = id - FORMAT; wp_change(i, &w); } }
+    else if (id >= FORMAT && id < FORMAT + 5) { if (w.format != id - FORMAT) { w.format = id - FORMAT; wp_change(i, &w); } }
     else if (id >= KIND && id < KIND + 3) { if (w.kind != id - KIND + 1) { w.kind = id - KIND + 1; wp_change(i, &w); } }
     else if (id == STOP) {
         if (w.on) {
@@ -309,7 +307,7 @@ static void wp_event(int id) {
     else if (id == HEX) { if (w.addr) hex_editor(w.addr, 1); else say("先にアドレスを入力してください。"); ui_reset(); }
     else if (id == DEL && w.addr) {
         Str t; format(&t, "WP%d のアドレスを削除しますか？\n\n%08X", i, w.addr);
-        if (ask(&t, 2)) { wp_clear(i); WP(i, W_UNIQUE) = 0; w = (Watch){0}; w.format = 3; w.kind = 2; wp[i] = w; }
+        if (ask(&t, 2)) { wp_clear(i); WP(i, W_UNIQUE) = 0; w = (Watch){0}; w.format = 2; w.kind = 2; wp[i] = w; }
         ui_reset();
     }
 }
@@ -317,8 +315,8 @@ static void wp_value(Str *s, const Watch *w) {
     if (!w->addr || !readable(w->addr, 3)) { str_make(s, w->addr ? "?" : ""); return; }
     const u8 *p = (const u8 *)w->addr; int n = wp_size(w, w->addr); u32 v = 0;
     for (int i = 0; i < n; i++) v |= (u32)p[i] << 8 * i;
-    if (w->format == 4) { float f; __builtin_memcpy(&f, &v, 4); format(s, "%g", (double)f); }
-    else if (w->format == 5) {
+    if (w->format == 3) { float f; __builtin_memcpy(&f, &v, 4); format(s, "%g", (double)f); }
+    else if (w->format == 4) {
         char t[5];
         for (int i = 0; i < 4; i++) t[i] = i >= n ? 0 : p[i] >= 0x20 && p[i] < 0x7f ? p[i] : '.';
         t[4] = 0; format(s, "\"%s\"", t);
@@ -352,7 +350,7 @@ static void wp_draw(void) {
     ui_label("アドレス:", LINE(1));
     if (w->addr) format(&s, "%08X", w->addr); else str_make(&s, "タップして入力");
     ui_field(ADDR, s.s, 1, LINE(1)); str_free(&s);
-    for (int i = 0; i < 6; i++) ui_tab(FORMAT + i, formats[i], i == w->format, L + 42 * i, LINE(2), 40);
+    for (int i = 0; i < 5; i++) ui_tab(FORMAT + i, formats[i], i == w->format, L + 51 * i, LINE(2), 46);
     ui_label("アクセス:", LINE(3));
     for (int i = 0; i < 3; i++) ui_tab(KIND + i, kinds[i], i == w->kind - 1, 100 + 61 * i, LINE(3), 58);
     ui_switch(STOP, "止めてウォッチポイント解析:", w->stop, LINE(4));
