@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Customise YotaPlugin-Nocheat.3gx (only the exact build whose SHA-256 is below).
 
-usage: patch_yota.py original.3gx custom.3gx [NAME]
+usage: patch_yota.py original.3gx custom.3gx [NAME] [OWNER/REPO]
 
 - shows and uses NAME (4 ASCII letters, default Nova) instead of "Yota", also for the
-  folder and files on the SD card; only the addresses/names needed for updates are kept
+  folder and files on the SD card; updates and the dictionary come from
+  the releases of OWNER/REPO (public; assets NovaPlugin.3gx and JPDict.bin, tag vX.Y.Z)
 - no automatic checks/prompts when the menu is first opened
 - removes: feedback to the author, news and replies, the start-up check settings,
   the modified Luma3DS install/update entries and release notes
-- keeps manual update checks, with a warning that an official update replaces this build
+- keeps the manual update check and dictionary download
 """
 import hashlib, struct, sys
 
@@ -66,13 +67,6 @@ put(0x0702d414, 0xe28ba014, 0xe28ba008)  # end = begin + 2 entries
 
 # 4. texts
 retarget(find('アップデート・お知らせ'), find('アップデート', tail=True), *OTHER)
-free = find('要望・質問・エラー報告などを製作者に送ります。エラー報告では、ログと ON のコードの一覧も送ります。')
-size = len(cstr(free).encode()) + 1
-assert len(refs(free, free + size)) == 1     # only used by the removed entry
-warn = '\n※公式版に置き換わり、\nカスタムした内容は消えます。\nアップデートしますか？'.encode() + b'\0'
-assert len(warn) <= size
-d[off(free):off(free) + size] = warn.ljust(size, b'\0')
-retarget(find('\nアップデートしますか？'), free, *UPDATE)
 def shorten(old, new):
     a, o, n = find(old), old.encode(), new.encode()
     assert len(n) <= len(o) and not refs(a + 1, a + len(o) + 1)
@@ -91,16 +85,29 @@ for text in ('新しいバージョンがありますが、%sがありません�
              'アップデート確認: %%s があるが %sが添付されていない'):
     shorten(text.replace('%s', 'YotaPlugin-Nocheat.3gx ', 1) if '%%' not in text else text % 'YotaPlugin-Nocheat.3gx ',
             text.replace('%s', '配布ファイル', 1) if '%%' not in text else text % '配布ファイル')
-asset = off(find('YotaPlugin-Nocheat.3gx', tail=True))   # file name looked up in the GitHub release
-at = d.find(b'Yota')
-while at >= 0:
-    keep = at == asset or d[at:at + 8] == b'Yota1430' or d[at - 9:at] == b'Yota1430/' or d[at - 2:at] == b'X-'   # URLs, HTTP headers
-    if not keep: d[at:at + 4] = NAME.encode()
-    at = d.find(b'Yota', at + 4)
-
-for net in ('https://api.github.com/repos/Yota1430/Yota-Plugin.3gx/releases/', 'Yota1430/Yota-Plugin.3gx',
-            'YotaPlugin-Nocheat.3gx'):
-    find(net, tail=True)                                 # raises if an update address was changed
+# 6. updates: our own GitHub releases instead of the author's
+REPO = sys.argv[4] if len(sys.argv) > 4 else 'mnaoki20081106-afk/3ds-analyzer'
+free = find('要望・質問・エラー報告などを製作者に送ります。エラー報告では、ログと ON のコードの一覧も送ります。')
+size = len(cstr(free).encode()) + 1
+assert len(refs(free, free + size)) == 1     # only used by the removed feedback entry
+new = [f'https://api.github.com/repos/{REPO}/releases/', REPO]
+blob = b''.join(t.encode() + b'\0' for t in new)
+assert len(blob) <= size, 'repository name too long'
+d[off(free):off(free) + size] = blob.ljust(size, b'\0')
+olds = ['https://api.github.com/repos/Yota1430/Yota-Plugin.3gx/releases/', 'Yota1430/Yota-Plugin.3gx']
+for old, addr, count in zip(olds, (free, free + len(new[0]) + 1), (1, 2)):
+    a = find(old)
+    r = refs(a, a + len(old) + 1)
+    assert len(r) == count and all(word(x) == a for x in r), (old, r)
+    for x in r: put(x, a, addr)
+    d[off(a):off(a) + len(old)] = bytes(len(old))
+asset = find('YotaPlugin-Nocheat.3gx', tail=True)        # file name looked up in the release
+assert len(refs(asset, asset + 23)) == 1
+d[off(asset):off(asset) + 22] = f'{NAME}Plugin.3gx'.encode().ljust(22, b'\0')
+# unreachable modified-Luma3DS downloads: invalid account name (string tails are shared, keep them)
+assert d.count(b'Yota1430') == 2
+d[:] = d.replace(b'Yota1430', b'--------')
+d[:] = d.replace(b'Yota', NAME.encode())
 
 open(sys.argv[2], 'wb').write(d)
 print(sys.argv[2], len(d), 'bytes', hashlib.sha256(d).hexdigest())
