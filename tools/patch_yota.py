@@ -5,8 +5,8 @@ usage: patch_yota.py original.3gx custom.3gx [NAME] [OWNER/REPO] [MINOR]
 
 - shows and uses NAME (4 ASCII letters, default Nova) instead of "Yota", also for the
   folder and files on the SD card; updates and the dictionary come from
-  the releases of OWNER/REPO (public; assets NovaPlugin.3gx and JPDict.bin, tag v2.MINOR.0;
-  raise MINOR above 7 for every new release so that consoles see it as newer)
+  the dist/ folder on the default branch of OWNER/REPO (public), written by publish.py;
+  raise MINOR for every new version so that consoles see it as newer
 - no automatic checks/prompts when the menu is first opened, and no prompt to switch to
   the author's game-specific build
 - removes: feedback to the author, news and replies, the start-up check settings,
@@ -92,15 +92,18 @@ for text in ('新しいバージョンがありますが、%sがありません�
              'アップデート確認: 最新 (%%s の %sは今のファイルと同じ)'):
     shorten(text.replace('%s', 'YotaPlugin-Nocheat.3gx ', 1) if '%%' not in text else text % 'YotaPlugin-Nocheat.3gx ',
             text.replace('%s', '配布ファイル', 1) if '%%' not in text else text % '配布ファイル')
-# 6. updates: our own GitHub releases instead of the author's
+# 6. updates: static files in our own repository instead of the author's releases.
+#    dist/latest and dist/releases have the same JSON format as the GitHub releases API.
 REPO = sys.argv[4] if len(sys.argv) > 4 else 'mnaoki20081106-afk/3ds-analyzer'
 free = find('要望・質問・エラー報告などを製作者に送ります。エラー報告では、ログと ON のコードの一覧も送ります。')
 size = len(cstr(free).encode()) + 1
 assert len(refs(free, free + size)) == 1     # only used by the removed feedback entry
-new = [f'https://api.github.com/repos/{REPO}/releases/', REPO]
+RAW = 'https://raw.githubusercontent.com/'
+new = [f'{RAW}{REPO}/HEAD/dist/', f'{REPO}/HEAD/dist']
 blob = b''.join(t.encode() + b'\0' for t in new)
 assert len(blob) <= size, 'repository name too long'
 d[off(free):off(free) + size] = blob.ljust(size, b'\0')
+freed = find('https://api.github.com/repos/Yota1430/Yota-Plugin.3gx/releases/')
 olds = ['https://api.github.com/repos/Yota1430/Yota-Plugin.3gx/releases/', 'Yota1430/Yota-Plugin.3gx']
 for old, addr, count in zip(olds, (free, free + len(new[0]) + 1), (1, 2)):
     a = find(old)
@@ -108,6 +111,12 @@ for old, addr, count in zip(olds, (free, free + len(new[0]) + 1), (1, 2)):
     assert len(r) == count and all(word(x) == a for x in r), (old, r)
     for x in r: put(x, a, addr)
     d[off(a):off(a) + len(old)] = bytes(len(old))
+raw, old_len = freed, len(olds[0])                    # release list: base address, in the freed space
+assert len(RAW) <= old_len
+d[off(raw):off(raw) + len(RAW)] = RAW.encode()
+api = find('https://api.github.com/repos/')
+assert refs(api, api + 30) == [0x07005d58]
+put(0x07005d58, api, raw)
 asset = find('YotaPlugin-Nocheat.3gx', tail=True)        # file name looked up in the release
 assert len(refs(asset, asset + 23)) == 4
 d[off(asset):off(asset) + 22] = f'{NAME}Plugin.3gx'.encode().ljust(22, b'\0')
