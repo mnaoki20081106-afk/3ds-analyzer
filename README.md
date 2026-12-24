@@ -8,6 +8,8 @@
 
 ## 元のプラグイン
 [Yota-Plugin.3gx](https://github.com/Yota1430/Yota-Plugin.3gx) v2.7.0(作者: Yota1430)の `YotaPlugin-Nocheat.3gx` を改造した、非公式の版です。
+
+WP / BP の設定画面の小さい日本語の文字は、M+ BITMAP FONTS(森下浩司、自由に利用・改変・再配布できるフォント)です。
 辞書も同じ配布元のものです。この版の不具合を、元の作者に問い合わせないでください。
 
 ## リポジトリは2つ

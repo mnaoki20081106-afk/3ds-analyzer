@@ -5,6 +5,8 @@
  * button here is still done by the original menus: they run once more with the first answers
  * given in advance (run_menu), so that only the wanted part shows.
  */
+#include "small_font.h"
+
 extern u32  buttons_down;
 extern void scan_input(void), touch_pos(int *xy), pause_game(int), resume_game(int);
 extern int  closing(void), pauses, menu_keeps_top(int), menu_open(void);
@@ -87,7 +89,7 @@ static int ui_input(void) {
     u32 k = buttons_down;
     if (k & 2) return UI_BACK;
     if (k & 0x200) return UI_PREV;
-    if (k & 0x100) return UI_NEXT;
+    if (k & 0x900) return UI_NEXT;                                  /* R, or Y as in Search */
     if (k & 0xf00000f0) {
         ui.keys = 1;
         if (k & 0x40000040) ui_move(0, -1);
@@ -102,33 +104,58 @@ static int ui_input(void) {
 static void box(int x, int y, int w, int h, u32 color) { fill_rect(x, y, w, h, &color, 1, 1); }
 static void frame(int x, int y, int w, int h, u32 color, int t) { fill_rect(x, y, w, h, &color, 0, t); }
 static void text(const char *s, int x, int y, int xmax, u32 color) { draw_text(0.0f, s, x, &y, xmax, color, 0, 0); }
-static void small(const char *s, int cx, int y, u32 color) {        /* centred, ASCII only */
-    int n = 0; while (s[n]) n++;
-    draw_small(s, cx - n * 3, &y, color);
+/* text like in Search: its own 6 x 10 letters, and 10 x 11 Japanese ones in the same style */
+static int small_width(const char *s) {
+    int w = 0;
+    for (; *s; s++) if ((*s & 0xc0) != 0x80) w += *s & 0x80 ? 10 : 6;
+    return w;
 }
-enum { L = 28, R = 292, FIELD = 116, ROW = 20 };                      /* margins inside the window, height of a row */
+static void small(const char *s, int x, int y, u32 color) {
+    char t[2] = {0, 0};
+    while (*s) {
+        const u8 *p = (const u8 *)s;
+        if (*p < 0x80) { int line = y; t[0] = *s++; if (t[0] != ' ') draw_small(t, x, &line, color); x += 6; continue; }
+        int code = (p[0] & 15) << 12 | (p[1] & 63) << 6 | (p[2] & 63);
+        for (int i = 0; i < (int)(sizeof small_font / sizeof *small_font); i++) if (small_font[i].code == code) {
+            for (int r = 0; r < 11; r++) {
+                u32 bits = small_font[i].row[r];
+                for (int c = 0; c < 10; c++) if (bits >> c & 1) {
+                    int n = 1; while (bits >> (c + n) & 1) n++;
+                    box(x + c, y + r - 1, n, 1, color); c += n;
+                }
+            }
+            break;
+        }
+        s += 3; x += 10;
+    }
+}
+static void small_mid(const char *s, int cx, int y, u32 color) { small(s, cx - (small_width(s) >> 1), y, color); }
+
+/* the grid of Search: labels at L, fields from FIELD to R, 15 high, one row every 20 */
+enum { L = 30, FIELD = 150, R = 280, ROW = 15 };
+#define LINE(n) (45 + 20 * (n))
 static void ui_spot(int id, int x, int y, int w, int h) {
     if (ui.n < UI_MAX) { Spot *s = &ui.s[ui.n++]; s->id = id; s->x = x; s->y = y; s->w = w; s->h = h; }
     if (ui.keys && ui.sel == id) frame(x - 1, y - 1, w + 2, h + 2, col_on, 2);
 }
-static void ui_panel(int id, int x, int y, int w, u32 back) {
-    box(x, y, w, ROW, id == ui.active ? col_tab : back);
-    frame(x, y, w, ROW, col_field_border, 1);
+static void ui_label(const char *s, int y) { small(s, L, y + 2, col_menu_text); }
+/* white field; grey = nothing to do here */
+static void ui_field(int id, const char *s, int enabled, int y) {
+    box(FIELD, y, R - FIELD, ROW, id == ui.active ? col_tab : enabled ? col_field : col_disabled);
+    small(s, FIELD + 5, y + 3, black);
+    ui_spot(id, FIELD, y, R - FIELD, ROW);
 }
 static void ui_button(int id, const char *s, int x, int y, int w, u32 back, u32 color) {
-    ui_panel(id, x, y, w, back);
-    text_mid(s, x + w / 2, y + (ROW - 16) / 2, color);
+    box(x, y, w, ROW, id == ui.active ? col_tab : back);
+    small_mid(s, x + (w >> 1), y + 3, color);
     ui_spot(id, x, y, w, ROW);
 }
-/* like the Value / Pointer tabs of Search: white = chosen */
-static void ui_tab(int id, const char *s, int on, int ascii, int x, int y, int w) {
-    u32 c = on ? black : col_white;
-    ui_panel(id, x, y, w, on ? col_white : col_tab);
-    if (ascii) small(s, x + w / 2, y + 5, c); else text_mid(s, x + w / 2, y + 2, c);
+/* like the Value / Pointer tabs: white = chosen */
+static void ui_tab(int id, const char *s, int on, int x, int y, int w) {
+    box(x, y, w, ROW, on ? col_white : col_tab);
+    frame(x, y, w, ROW, id == ui.active ? col_on : col_silver, 1);
+    small_mid(s, x + (w >> 1), y + 3, on ? black : col_silver);
     ui_spot(id, x, y, w, ROW);
-}
-static void triangle(int x, int y, int dir, u32 color) {            /* dir 1 right, -1 left */
-    for (int i = 0; i < 9; i++) { int t = dir > 0 ? i : 8 - i; box(x + i, y + (t + 1) / 2, 1, 11 - 2 * ((t + 1) / 2), color); }
 }
 static void round_box(int x, int y, int w, int h, u32 color, const u8 *corner, int r) {
     for (int i = 0; i < r; i++) {
@@ -139,15 +166,15 @@ static void round_box(int x, int y, int w, int h, u32 color, const u8 *corner, i
 }
 /* the whole row can be tapped; green outline = on, red = off */
 static void ui_switch(int id, const char *label, int on, int y) {
-    static const u8 r10[10] = {7, 5, 3, 2, 2, 1, 1, 0, 0, 0}, r8[8] = {5, 3, 2, 1, 1, 0, 0, 0}, r6[6] = {4, 2, 1, 1, 0, 0};
-    enum { W = 56, X = R - W };
+    static const u8 r7[7] = {5, 3, 2, 1, 1, 0, 0}, r6[6] = {4, 2, 1, 1, 0, 0}, r4[4] = {3, 1, 1, 0};
+    enum { W = 46, X = R - W };
     u32 c = on ? col_on : off_col;
-    text(label, L, y + 2, X - 4, col_menu_text);
-    round_box(X, y, W, 20, c, r10, 10);
-    round_box(X + 2, y + 2, W - 4, 16, id == ui.active ? col_tab : black, r8, 8);
-    round_box(on ? X + W - 16 : X + 4, y + 4, 12, 12, c, r6, 6);
-    small(on ? "ON" : "OFF", on ? X + 22 : X + 34, y + 5, col_white);
-    ui_spot(id, L - 2, y, R - L + 4, ROW);
+    ui_label(label, y);
+    round_box(X, y, W, 15, c, r7, 7);
+    round_box(X + 1, y + 1, W - 2, 13, id == ui.active ? col_tab : black, r6, 6);
+    round_box(on ? X + W - 13 : X + 4, y + 3, 9, 9, c, r4, 4);
+    small(on ? "ON" : "OFF", on ? X + 13 : X + 20, y + 3, col_white);
+    ui_spot(id, L - 2, y - 2, R - L + 4, ROW + 4);
 }
 static int ui_open(void) {
     int paused = pauses == 0;
@@ -168,6 +195,8 @@ static void ui_top(const char *title) {
     Str t; use_screen(1); str_make(&t, title); window_titled(window_top, &t); str_free(&t);
 }
 static void ui_bottom(void) { use_screen(0); window_draw(window_bottom); ui.n = 0; }
+
+#define KEYS "\ue006 選ぶ  \ue000 決定  \ue004\ue005 切り替え  \ue001 戻る"
 
 /* ---- answers for the original menus ---- */
 static struct { int running, list, detail; } script;
@@ -258,11 +287,12 @@ static void wp_hits(int i) {
     run_menu(wp_menu, i && wp[0].addr ? 2 : 1, 2);
     if (off && WP(i, W_KIND)) WP(i, W_KIND) = 0;
 }
-enum { ON = 4, ADDR, STOP, HITS, HEX, DEL, CALLBACK, FORMAT = 20, KIND = 30 };
+enum { TAB = 1, ON = 4, ADDR, STOP, HITS, HEX, DEL, CALLBACK, FORMAT = 20, KIND = 30 };
 
 static void wp_event(int id) {
     int i = wp_now; Watch w = wp[i];
-    if (id == UI_PREV || id == UI_NEXT) { if (wp[!i].addr) wp_now = !i; }
+    if (id == UI_PREV || id == UI_NEXT) wp_now = !i;
+    else if (id == TAB || id == TAB + 1) wp_now = id - TAB;
     else if (id == ON) {
         if (w.on) wp_off(i);
         else if (!w.addr) wp_address(i);
@@ -297,39 +327,40 @@ static void wp_value(Str *s, const Watch *w) {
 static void wp_draw(void) {
     Str s; const Watch *w = &wp[wp_now];
     ui_top("ウォッチポイント管理");
-    for (int i = 0, y = 48; i < 2; i++, y += 42) {
+    for (int i = 0, y = 52; i < 2; i++, y += 40) {
         const Watch *v = &wp[i];
-        if (i == wp_now) frame(36, y - 2, 328, 38, col_silver, 1);
-        box(42, y + 4, 8, 8, v->on ? col_on : v->addr ? off_col : col_disabled);
-        if (v->addr) format(&s, "WP%d: %08X  %s・%s", i, v->addr, formats[v->format], kinds[v->kind - 1]);
+        if (i == wp_now) frame(36, y - 5, 328, 34, col_silver, 1);
+        box(42, y + 1, 8, 8, v->on ? col_on : v->addr ? off_col : col_disabled);
+        if (v->addr) format(&s, "WP%d: %08X  %s  %s", i, v->addr, formats[v->format], kinds[v->kind - 1]);
         else format(&s, "WP%d: 未設定", i);
-        text(s.s, 56, y, 360, col_menu_text); str_free(&s);
+        small(s.s, 56, y, col_menu_text); str_free(&s);
         if (v->addr) {
             Str t; wp_value(&t, v);
             format(&s, "値: %s  ヒット: %u 回", t.s, v->hits); str_free(&t);
-            text(s.s, 56, y + 17, 360, col_silver); str_free(&s);
+            small(s.s, 56, y + 14, col_silver); str_free(&s);
         }
     }
-    text("OFF にしても、アドレスとヒットは残ります。", 40, 138, 360, col_silver);
-    text("設定の変更か ON で、ヒットは 0 に戻ります。", 40, 156, 360, col_silver);
-    text("\ue006 選ぶ  \ue000 決定  \ue004\ue005 WP0/WP1  \ue001 戻る", 40, 194, 360, col_menu_text);
+    small("OFF にしても、アドレスとヒットは残ります。", 40, 144, col_silver);
+    small("設定の変更か ON で、ヒットは 0 に戻ります。", 40, 160, col_silver);
+    text(KEYS, 40, 194, 360, col_menu_text);
 
     ui_bottom();
-    text(wp_now ? "WP1" : "WP0", L, 27, R, col_menu_text);
-    ui_switch(ON, "ウォッチポイント:", w->on, 49);
-    text("アドレス:", L, 75, FIELD, col_menu_text);
-    ui_panel(ADDR, FIELD, 73, R - FIELD, col_field);
-    if (w->addr) { int y = 78; format(&s, "%08X", w->addr); draw_small(s.s, FIELD + 6, &y, black); str_free(&s); }
-    else text("タップして入力", FIELD + 6, 75, R, col_tab);
-    ui_spot(ADDR, FIELD, 73, R - FIELD, ROW);
-    for (int i = 0; i < 6; i++) ui_tab(FORMAT + i, formats[i], i == w->format, 1, L + 44 * i, 97, 44);
-    for (int i = 0; i < 3; i++) ui_tab(KIND + i, kinds[i], i == w->kind - 1, 0, L + 88 * i, 121, 88);
-    ui_switch(STOP, "止めてウォッチポイント解析:", w->stop, 145);
-    ui_button(HITS, "", L, 169, R - L, w->unique ? col_field : col_disabled, black);
-    format(&s, "ヒットしたアドレス (%u)", w->unique); text(s.s, L + 8, 171, 196, black); str_free(&s);
-    triangle(198, 174, 1, black); text("一覧へ飛ぶ", 212, 171, R, black);
-    ui_button(HEX, "HEXエディターで開く", L, 194, 148, w->addr ? col_field : col_disabled, black);
-    ui_button(DEL, "アドレスを削除", L + 152, 194, 112, w->addr ? del_col : col_disabled, w->addr ? col_white : black);
+    ui_tab(TAB, "WP0", !wp_now, 28, 24, 60);
+    ui_tab(TAB + 1, "WP1", wp_now, 90, 24, 60);
+    text("\ue003", 156, 24, 180, col_menu_text);
+    ui_switch(ON, "ウォッチポイント:", w->on, LINE(0));
+    ui_label("アドレス:", LINE(1));
+    if (w->addr) format(&s, "%08X", w->addr); else str_make(&s, "タップして入力");
+    ui_field(ADDR, s.s, 1, LINE(1)); str_free(&s);
+    for (int i = 0; i < 6; i++) ui_tab(FORMAT + i, formats[i], i == w->format, L + 42 * i, LINE(2), 40);
+    ui_label("アクセス:", LINE(3));
+    for (int i = 0; i < 3; i++) ui_tab(KIND + i, kinds[i], i == w->kind - 1, 100 + 61 * i, LINE(3), 58);
+    ui_switch(STOP, "止めてウォッチポイント解析:", w->stop, LINE(4));
+    format(&s, "ヒットしたアドレス: %u", w->unique); ui_label(s.s, LINE(5)); str_free(&s);
+    ui_field(HITS, "   一覧へ飛ぶ", w->unique, LINE(5));
+    for (int i = 0; i < 5; i++) box(FIELD + 8 + i, LINE(5) + 3 + i, 1, 9 - 2 * i, black);
+    ui_button(HEX, "HEXエディターで開く", 35, 195, 122, w->addr ? col_field : col_disabled, black);
+    ui_button(DEL, "アドレスを削除", 163, 195, 122, w->addr ? del_col : col_disabled, w->addr ? col_white : black);
 }
 static void wp_screen(void) {
     int paused = ui_open();
@@ -338,7 +369,11 @@ static void wp_screen(void) {
         wp_sync();
         int id = ui_input();
         if (id == UI_BACK) break;
-        if (id != UI_NONE) { wp_event(id); wp_sync(); if (closing() || !wp[wp_now].addr) break; }
+        if (id != UI_NONE) {
+            int had = wp[wp_now].addr != 0;
+            wp_event(id); wp_sync();
+            if (closing() || (id == DEL && had && !wp[wp_now].addr)) break;
+        }
         wp_draw(); end_frame(0);
     }
     ui_close(paused);
@@ -377,8 +412,8 @@ static int bp_count(void) { return bp_list[1] - bp_list[0]; }
 
 static void bp_event(int id) {
     int n = bp_count(), i = bp_now + 1;
-    if (id == UI_PREV) bp_now = bp_now ? bp_now - 1 : n - 1;
-    else if (id == UI_NEXT) bp_now = bp_now + 1 < n ? bp_now + 1 : 0;
+    if (id == TAB || id == UI_NEXT) bp_now = bp_now + 1 < n ? bp_now + 1 : 0;
+    else if (id == UI_PREV) bp_now = bp_now ? bp_now - 1 : n - 1;
     else if (id == ON) run_menu(bp_menu, i, 0);
     else if (id == STOP) run_menu(bp_menu, i, 1);
     else if (id == CALLBACK) run_menu(bp_menu, i, 2);
@@ -389,29 +424,33 @@ static void bp_draw(void) {
     Str s; int n = bp_count();
     if (bp_now >= n) bp_now = n ? n - 1 : 0;
     ui_top("ブレークポイント管理");
-    int first = bp_now < 8 ? 0 : bp_now - 7;
-    for (int i = first, y = 46; i < n && i < first + 8; i++, y += 18) {
+    int first = bp_now < 9 ? 0 : bp_now - 8;
+    for (int i = first, y = 49; i < n && i < first + 9; i++, y += 16) {
         const u8 *b = bp_table + bp_list[0][i] * 0x150;
-        if (i == bp_now) frame(36, y - 1, 328, 18, col_silver, 1);
-        format(&s, "%d: %08X  %s  ヒット: %u 回", i + 1, BP(b, B_ADDR), b[B_STOP] ? "止める" : "止めない", BP(b, B_HITS));
-        box(42, y + 4, 8, 8, b[B_ON] ? col_on : off_col);
-        text(s.s, 56, y, 360, i == bp_now ? col_menu_text : col_silver); str_free(&s);
+        if (i == bp_now) frame(36, y - 3, 328, 16, col_silver, 1);
+        format(&s, "%d: %08X  %s  ヒット: %u 回", i + 1, BP(b, B_ADDR), b[B_STOP] ? "止める  " : "止めない", BP(b, B_HITS));
+        box(42, y + 1, 8, 8, b[B_ON] ? col_on : off_col);
+        small(s.s, 56, y, i == bp_now ? col_menu_text : col_silver); str_free(&s);
     }
-    text("\ue006 選ぶ  \ue000 決定  \ue004\ue005 前/次  \ue001 戻る", 40, 194, 360, col_menu_text);
+    text(KEYS, 40, 196, 360, col_menu_text);
 
     ui_bottom();
     const u8 *b = bp_table + bp_list[0][bp_now] * 0x150;
-    format(&s, "BP %d/%d", bp_now + 1, n); text(s.s, L, 27, 260, col_menu_text); str_free(&s);
-    ui_switch(ON, "ブレークポイント:", b[B_ON], 53);
-    text("アドレス:", L, 81, FIELD, col_menu_text);
-    int y = 84; format(&s, "%08X  (%08X)", BP(b, B_ADDR), BP(b, B_CODE)); draw_small(s.s, FIELD + 6, &y, col_menu_text); str_free(&s);
-    ui_switch(STOP, "ヒットしたら止める:", b[B_STOP], 105);
+    format(&s, "BP %d/%d", bp_now + 1, n); ui_tab(TAB, s.s, 1, 28, 24, 60); str_free(&s);
+    text("\ue003", 94, 24, 120, col_menu_text);
+    ui_switch(ON, "ブレークポイント:", b[B_ON], LINE(0));
+    ui_label("アドレス:", LINE(1));
+    format(&s, "%08X", BP(b, B_ADDR)); small(s.s, FIELD + 5, LINE(1) + 2, col_menu_text); str_free(&s);
+    ui_label("元の命令:", LINE(2));
+    format(&s, "%08X", BP(b, B_CODE)); small(s.s, FIELD + 5, LINE(2) + 2, col_menu_text); str_free(&s);
+    ui_switch(STOP, "ヒットしたら止める:", b[B_STOP], LINE(3));
     int notify = BP(b, B_NOTIFY) != 0, dump = b[B_DUMP];
-    format(&s, "コールバック設定: %s%s%s", notify ? "通知" : "", notify && dump ? " / " : "", dump ? "ダンプ" : notify ? "" : "なし");
-    ui_button(CALLBACK, s.s, L, 135, R - L, col_field, black); str_free(&s);
-    format(&s, "最後のヒット情報 (%u 回)", BP(b, B_HITS));
-    ui_button(HITS, s.s, L, 161, R - L, BP(b, B_HITS) ? col_field : col_disabled, black); str_free(&s);
-    ui_button(DEL, "ブレークポイントを削除", L, 194, R - L, del_col, col_white);
+    ui_label("コールバック設定:", LINE(4));
+    format(&s, "%s%s%s", notify ? "通知" : "", notify && dump ? " / " : "", dump ? "ダンプ" : notify ? "" : "なし");
+    ui_field(CALLBACK, s.s, 1, LINE(4)); str_free(&s);
+    ui_label("最後のヒット情報:", LINE(5));
+    format(&s, "%u 回", BP(b, B_HITS)); ui_field(HITS, s.s, BP(b, B_HITS), LINE(5)); str_free(&s);
+    ui_button(DEL, "ブレークポイントを削除", 80, 195, 160, del_col, col_white);
 }
 static void bp_screen(void) {
     int paused = ui_open(), n = bp_count();
