@@ -12,8 +12,10 @@ usage: patch_yota.py original.3gx custom.3gx [NAME] [OWNER/REPO] [MINOR]
 - removes: feedback to the author, news and replies, the start-up check settings,
   the modified Luma3DS install/update entries and release notes
 - keeps the manual update check and dictionary download
+- analysis tools, useful tools and string encoding move from "other tools" to the main menu
+- flick input for the plugin's keyboard (tools/flick, built by tools/flick/build.sh)
 """
-import gzip, hashlib, struct, sys, zlib
+import gzip, hashlib, os, struct, sys, zlib
 
 SHA = 'da8a62dcd1ed7b0109fd7ab1260c6995ad68d0aab72aad42155fe4d427f331ca'
 BASE, CODE = 0x07000100, 0x220
@@ -126,7 +128,7 @@ assert d.count(b'Yota1430') == 2
 d[:] = d.replace(b'Yota1430', b'--------')
 d[:] = d.replace(b'Yota', NAME.encode())
 
-# 7. built-in guide: gzip file inside the RomFS, repacked into the same space
+# 7. built-in guide: gzip file inside the RomFS, repacked
 entries = []
 _, _, _, _, _, _, _, fmo, fms, fdo = struct.unpack_from('<10I', d, ROMFS)
 p = 0
@@ -139,14 +141,40 @@ while p < fms:                                           # file metadata table
 name, size_at, start, length = next(e for e in entries if e[0].endswith('ガイド.txt'))
 room = min([e[2] for e in entries if e[2] > start] + [len(d) - 16]) - start
 text = gzip.decompress(bytes(d[start:start + length])).replace(b'Yota', NAME.encode())
+MOVED = ('解析ツール', '便利ツール', '文字列のエンコード/デコード')
+for t in MOVED: text = text.replace(f'その他のツール > {t}'.encode(), t.encode())
+line, mark = '━' * 20, f"{'━' * 20}\n■ 電卓(Calculator)\n".encode()
+nl = b'\r\n' if b'\r\n' in text else b'\n'
+mark = mark.replace(b'\n', nl)
+assert text.count(mark) == 1
+text = text.replace(mark, f"""{line}
+■ フリック入力(キーボード)
+{line}
+
+・かな・カナ・数字: キーを押したまま上下左右に動かして離すと入ります。
+・「゛゜小」: 押すたびに変わります(か→が、つ→っ→づ)。
+  左が ゛、右が ゜、上が 小 です。
+・空白を左右に動かすと、カーソルが動きます。
+・英字: 上下に動かすと、数字や記号が入ります。
+・ボタン: A を押したまま十字キーで向きを選び、A を離すと入ります。
+・続けてタップしたときの動きは
+  「その他のツール > プラグインの設定 > フリック入力」で選べます。
+
+""".encode().replace(b'\n', nl) + mark)
 packed = None
 for mem in (9, 8):
     for strategy in (0, 1):
         c = zlib.compressobj(9, zlib.DEFLATED, 31, mem, strategy)
         t = c.compress(text) + c.flush()
         if packed is None or len(t) < len(packed): packed = t
-assert len(packed) <= room, (len(packed), room)
-d[start:start + max(length, len(packed))] = packed.ljust(max(length, len(packed)), b'\0')
+d[start:start + length] = bytes(length)
+if len(packed) > room:                                   # does not fit any more: to the end of the RomFS
+    end = len(d) - 16
+    start = ROMFS + (end - ROMFS + 15 & ~15)
+    d[end:end] = bytes(start - end + len(packed))
+    struct.pack_into('<Q', d, size_at - 8, start - ROMFS - fdo)
+    struct.pack_into('<I', d, len(d) - 8, len(d) - 16 - ROMFS)
+d[start:start + len(packed)] = packed
 struct.pack_into('<Q', d, size_at, len(packed))
 
 # 8. version 2.MINOR.0
@@ -156,7 +184,57 @@ for a in (0x07001e50, 0x070063d8, 0x07025f14, 0x07084224): put(a, 0xe3a03007, 0x
 assert [word(0x071729f0 + i) for i in (0, 4, 8)] == [2, 7, 0]
 put(0x071729f4, 7, MINOR)
 
-# 9. header checksum: Luma3DS adds up all words of code + rodata + data and refuses to load
+#    the same menu paths in messages
+for t in MOVED:
+    old = f'その他のツール > {t}'.encode()
+    while old in d[:ROMFS]:
+        i = d.index(old)
+        a, b = d.rindex(0, 0, i) + 1, d.index(0, i)
+        s = d[a:b].decode()
+        shorten(s, s.replace(old.decode(), t))
+
+# 9. our own code (tools/flick): appended after .bss, whose zeros become part of the data segment
+here = os.path.dirname(os.path.abspath(__file__))
+blob = open(os.path.join(here, 'flick', 'flick.bin'), 'rb').read()
+sym = {n: int(a, 16) for a, n in (l.split() for l in open(os.path.join(here, 'flick', 'flick.sym')))}
+ro_size, data_off, data_size, bss = (struct.unpack_from('<I', d, o)[0] for o in (0x68, 0x60, 0x6c, 0x70))
+assert data_off + data_size == ROMFS and END + bss == 0x071bc920 and len(blob) % 4 == 0
+def call(src, name): return branch(src, sym[name]) | 0x01000000
+def jump(src, name): return branch(src, sym[name])
+put(0x07001df8, branch(0x07001df8, 0x070e1aac), jump(0x07001df8, 'hook_menu'))     # three folders moved out of "other tools"
+put(0x07065d24, branch(0x07065d24, 0x070e1d38) | 0x01000000, call(0x07065d24, 'hook_settings'))
+put(0x07094b34, word(0x07094b34), jump(0x07094b34, 'hook_build_kana'))
+put(0x07094c5c, word(0x07094c5c), jump(0x07094c5c, 'hook_build_letters'))
+put(0x07096184, branch(0x07096184, 0x070ae164) | 0x01000000, call(0x07096184, 'hook_event'))
+put(0x07096e7c, branch(0x07096e7c, 0x0708f56c) | 0x01000000, call(0x07096e7c, 'hook_next_face'))
+put(0x07092b88, 0xe5d431b0, jump(0x07092b88, 'hook_draw_stub'))
+put(0x07092b14, 0xe5d40038, branch(0x07092b14, 0x07092b88))   # no mark under the old position of the face's key
+#    7 key faces instead of 6: array moved, and the loops over it
+faces = refs(0x071b4698, 0x071b46e0)
+assert len(faces) == 13 and not [a for a in refs(0x071b4698, 0x071b46e0) if not 0x0708f000 < a < 0x07099000]
+for a in faces: put(a, word(a), word(a) - 0x071b4698 + sym['flick_faces'])
+for a, reg in ((0x07095bbc, 7), (0x07095cdc, 8)): put(a, 0xe3a00007 | reg << 12, 0xe3a00008 | reg << 12)
+put(0x07095e10, 0x03a07007, 0x03a07008)
+#    keyboard without colours: black, white and grey (only its drawing function uses these)
+for a, old, grey in ((0x071a82cc, 0x3c78d2ff, 0x606060ff),    # selected
+                     (0x071a82d0, 0x50608cff, 0x606060ff),    # lines
+                     (0x071a82d4, 0x1e263cff, 0x000000ff),    # candidates and popup
+                     (0x071a82d8, 0x828296ff, 0x808080ff),    # text box border
+                     (0x071a82dc, 0x383842ff, 0x000000ff),    # text box
+                     (0x07196868, 0x188090ff, 0x606060ff),    # button in the text box, pressed
+                     (0x0719686c, 0x26b0c4ff, 0x303030ff)): put(a, old, grey)
+KB = (0x07095798, 0x07098800)
+def retext(old, name): retarget(find(old), sym[name], *KB)
+retext('SELECT : かな → カナ → 英数 → 記号\n', 'help_select')
+retext('かなのキーで \ue000 長押し : ゛ ゜ 小 の小窓\n', 'help_hold')
+retext('　(\ue006 左右で選んで、\ue000 を離すと入る)', 'help_hold2')
+retext('かなを長押し : ゛ ゜ 小 を選択可能\n', 'help_touch')
+i = ROMFS
+d[i:i] = bytes(bss) + blob
+struct.pack_into('<2I', d, 0x6c, data_size + bss + len(blob), 0)
+struct.pack_into('<I', d, len(d) - 16, ROMFS + bss + len(blob))
+
+# 10. header checksum: Luma3DS adds up all words of code + rodata + data and refuses to load
 #    the plugin ("This plugin file is corrupted.") if the sum differs. Must stay the last step.
 def checksum():
     offs, sizes = struct.unpack_from('<3I', d, 0x58), struct.unpack_from('<3I', d, 0x64)

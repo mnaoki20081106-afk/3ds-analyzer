@@ -1,0 +1,15 @@
+071bebe8 flick_faces
+071be797 help_hold
+071be7de help_hold2
+071be75a help_select
+071be80d help_touch
+071bc920 hook_build_kana
+071bccdc hook_build_letters
+071bd998 hook_draw_popup
+071be750 hook_draw_popup.dx
+071be755 hook_draw_popup.dy
+071bdef8 hook_draw_stub
+071bcf80 hook_event
+071be054 hook_menu
+071bcf6c hook_next_face
+071bdf18 hook_settings
