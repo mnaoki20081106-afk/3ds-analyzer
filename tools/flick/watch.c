@@ -214,7 +214,7 @@ typedef struct { u32 addr, hits, unique; u8 on, format, kind, stop; } Watch;
 static Watch wp[2] = {{0, 0, 0, 0, 3, 2, 0}, {0, 0, 0, 0, 3, 2, 0}};
 static int wp_now;
 static const char *const formats[] = {"1byte", "2byte", "3byte", "4byte", "Float", "String"};
-static const char *const kinds[] = {"読み込み", "書き込み", "両方"};
+static const char *const kinds[] = {"Read", "Write", "両方"};
 
 static int wp_size(const Watch *w, u32 addr) {
     return w->format < 4 ? w->format + 1 : w->format == 4 ? 4 : 4 - (int)(addr & 3);
