@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""Customise YotaPlugin-Nocheat.3gx (only the exact build whose SHA-256 is below).
+"""Customise YotaPlugin-Nocheat.3gx v2.7.0 (only the exact build whose SHA-256 is below).
 
 usage: patch_yota.py original.3gx custom.3gx [NAME] [OWNER/REPO]
 
 - shows and uses NAME (4 ASCII letters, default Nova) instead of "Yota", also for the
   folder and files on the SD card; updates and the dictionary come from
   the releases of OWNER/REPO (public; assets NovaPlugin.3gx and JPDict.bin, tag vX.Y.Z)
-- no automatic checks/prompts when the menu is first opened
+- no automatic checks/prompts when the menu is first opened, and no prompt to switch to
+  the author's game-specific build
 - removes: feedback to the author, news and replies, the start-up check settings,
   the modified Luma3DS install/update entries and release notes
 - keeps the manual update check and dictionary download
 """
-import hashlib, struct, sys
+import gzip, hashlib, struct, sys, zlib
 
-SHA = '1f8f20b468198f2129b5666a37d8d0f7de2b150af2f39151c7402e2dd0625d73'
+SHA = 'da8a62dcd1ed7b0109fd7ab1260c6995ad68d0aab72aad42155fe4d427f331ca'
 BASE, CODE = 0x07000100, 0x220
 d = bytearray(open(sys.argv[1], 'rb').read())
 if hashlib.sha256(d).hexdigest() != SHA:
     raise SystemExit('unsupported build: patch addresses would be wrong')
-END = BASE + 0x1b0cb4 - CODE
+ROMFS = struct.unpack_from('<I', d, len(d) - 16)[0]   # appended RomFS: offset, 0, size, 'YRFS'
+END = BASE + ROMFS - CODE
 off = lambda a: a - BASE + CODE
 word = lambda a: struct.unpack_from('<I', d, off(a))[0]
 
@@ -43,27 +45,30 @@ def retarget(old_str, new_addr, lo, hi):
     assert len(r) == 1, r
     put(r[0], old_str, new_addr)
 
-OTHER = (0x0702d11c, 0x0702f200)   # OtherTools_Menu
-UPDATE = (0x07007fa0, 0x07008c6c)  # Update_Check
+OTHER = (0x070657c8, 0x070677a0)   # OtherTools_Menu
 
 # 1. StartupCheck_IsEnabled(i) always returns 0: nothing runs automatically, and the
 #    menu shows every manual entry (they are hidden while their start-up check is on).
-put(0x0703746c, 0xe92d4010, 0xe3a00000)  # mov r0, #0
-put(0x07037470, 0xe1a04000, 0xe12fff1e)  # bx lr
+put(0x070777dc, 0xe92d4010, 0xe3a00000)  # mov r0, #0
+put(0x070777e0, 0xe1a04000, 0xe12fff1e)  # bx lr
+#    no "download the build for this game?" prompt; always this one file name
+put(0x0700bc64, 0xe92d4030, 0xe12fff1e)  # bx lr
+put(0x070019cc, 0xe92d4010, 0xe59f009c)  # ldr r0, [0x07001a70]  (general build's file name)
+put(0x070019d0, word(0x070019d0), 0xe12fff1e)  # bx lr
 
 # 2. skip creating the feedback, start-up check settings and news entries
-put(0x0702d16c, 0xe3a00018, branch(0x0702d16c, 0x0702d1cc))
-put(0x0702d4e4, 0xe3a00018, branch(0x0702d4e4, 0x0702d53c))
-put(0x0702e7a0, 0xe3a00018, branch(0x0702e7a0, 0x0702e7f8))  # "show news"
+put(0x07065818, 0xe3a00018, branch(0x07065818, 0x07065878))
+put(0x07065b90, 0xe3a00018, branch(0x07065b90, 0x07065be8))
+put(0x07066f08, 0xe3a00018, branch(0x07066f08, 0x07066f60))  # "show news"
 
 #    recent release notes: no "plugin or modified Luma3DS?" question, always the plugin
-put(0x07008c70, 0xe59f0610, 0xe3a05000)                       # mov r5, #0 (choice)
-put(0x07008c78, 0xe5903000, branch(0x07008c78, 0x07008d1c))
+put(0x070062f8, 0xe59f0550, 0xe3a05000)                       # mov r5, #0 (choice)
+put(0x07006300, 0xe5903000, branch(0x07006300, 0x070063a4))
 
 # 3. update folder: {update, news, dict, luma, luma update} -> {update, dict}
-put(0x0702d3ac, 0xe58d90a0, 0xe58d909c)  # str r9, [sp, #0x9c]
-put(0x0702d3b0, 0xe58d309c, 0xe58d30a0)  # str r3, [sp, #0xa0]  (past the new end)
-put(0x0702d414, 0xe28ba014, 0xe28ba008)  # end = begin + 2 entries
+put(0x07065a58, 0xe58d90a0, 0xe58d909c)  # str r9, [sp, #0x9c]
+put(0x07065a5c, 0xe58d309c, 0xe58d30a0)  # str r3, [sp, #0xa0]  (past the new end)
+put(0x07065ac0, 0xe28ba014, 0xe28ba008)  # end = begin + 2 entries
 
 # 4. texts
 retarget(find('アップデート・お知らせ'), find('アップデート', tail=True), *OTHER)
@@ -82,7 +87,8 @@ assert d.count(line) == 1
 i = d.index(line)
 d[i:i + len(line)] = 'カスタム版'.encode().ljust(len(line))
 for text in ('新しいバージョンがありますが、%sがありません。', '新しいバージョンがありますが、%sがありません',
-             'アップデート確認: %%s があるが %sが添付されていない'):
+             'アップデート確認: %%s があるが %sが添付されていない',
+             'アップデート確認: 最新 (%%s の %sは今のファイルと同じ)'):
     shorten(text.replace('%s', 'YotaPlugin-Nocheat.3gx ', 1) if '%%' not in text else text % 'YotaPlugin-Nocheat.3gx ',
             text.replace('%s', '配布ファイル', 1) if '%%' not in text else text % '配布ファイル')
 # 6. updates: our own GitHub releases instead of the author's
@@ -102,12 +108,36 @@ for old, addr, count in zip(olds, (free, free + len(new[0]) + 1), (1, 2)):
     for x in r: put(x, a, addr)
     d[off(a):off(a) + len(old)] = bytes(len(old))
 asset = find('YotaPlugin-Nocheat.3gx', tail=True)        # file name looked up in the release
-assert len(refs(asset, asset + 23)) == 1
+assert len(refs(asset, asset + 23)) == 4
 d[off(asset):off(asset) + 22] = f'{NAME}Plugin.3gx'.encode().ljust(22, b'\0')
 # unreachable modified-Luma3DS downloads: invalid account name (string tails are shared, keep them)
+shorten('3DS-WikiSearch/1.0 (https://github.com/Yota1430/Yota-Plugin.3gx)', '3DS-WikiSearch/1.0')
 assert d.count(b'Yota1430') == 2
 d[:] = d.replace(b'Yota1430', b'--------')
 d[:] = d.replace(b'Yota', NAME.encode())
+
+# 7. built-in guide: gzip file inside the RomFS, repacked into the same space
+entries = []
+_, _, _, _, _, _, _, fmo, fms, fdo = struct.unpack_from('<10I', d, ROMFS)
+p = 0
+while p < fms:                                           # file metadata table
+    data, length = struct.unpack_from('<2Q', d, ROMFS + fmo + p + 8)
+    nlen = struct.unpack_from('<I', d, ROMFS + fmo + p + 28)[0]
+    name = d[ROMFS + fmo + p + 32:ROMFS + fmo + p + 32 + nlen].decode('utf-16le')
+    entries.append((name, ROMFS + fmo + p + 16, ROMFS + fdo + data, length))
+    p += 32 + (nlen + 3 & ~3)
+name, size_at, start, length = next(e for e in entries if e[0].endswith('ガイド.txt'))
+room = min([e[2] for e in entries if e[2] > start] + [len(d) - 16]) - start
+text = gzip.decompress(bytes(d[start:start + length])).replace(b'Yota', NAME.encode())
+packed = None
+for mem in (9, 8):
+    for strategy in (0, 1):
+        c = zlib.compressobj(9, zlib.DEFLATED, 31, mem, strategy)
+        t = c.compress(text) + c.flush()
+        if packed is None or len(t) < len(packed): packed = t
+assert len(packed) <= room, (len(packed), room)
+d[start:start + max(length, len(packed))] = packed.ljust(max(length, len(packed)), b'\0')
+struct.pack_into('<Q', d, size_at, len(packed))
 
 open(sys.argv[2], 'wb').write(d)
 print(sys.argv[2], len(d), 'bytes', hashlib.sha256(d).hexdigest())
