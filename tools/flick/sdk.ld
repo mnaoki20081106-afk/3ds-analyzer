@@ -14,4 +14,14 @@ touch_down = 0x070de5d8;    buttons_held = 0x071b75c4;
 col_bg = 0x071a82d4; col_border = 0x071a82d0; col_sel = 0x071a82cc;
 col_white = 0x0719a930; col_black = 0x0719a934; col_text = 0x071b74f4;
 col_mark = 0x071b7500; key_colors = 0x071b74ec; key_colors_pressed = 0x071b74f0;
+http_make = 0x070a05b0;     http_header = 0x070a1238;    http_timeout = 0x0709f93c;
+http_get = 0x070a0514;      http_status = 0x0709f954;    http_free = 0x0709fb1c;
+online_flag = 0x070def60;   online = 0x070defc4;         title_id = 0x070df07c;
+format = 0x070dcbf4;        progress = 0x070027cc;       box_make = 0x070e1bf4;
+box_show = 0x070e1cb8;      box_free = 0x070e1c78;       file_make = 0x070dfce8;
+file_free = 0x07003190;     file_open = 0x070e0250;      file_write = 0x070dfa20;
+file_flush = 0x070dfc28;    file_close = 0x070e00f8;     file_exists = 0x070dfff0;
+file_delete = 0x070dff34;   ar_path = 0x070a73f4;        ar_save = 0x070b59d4;
+ar_unload = 0x070b5b70;     ar_backup = 0x070a8638;      ar_replace = 0x070a7860;
+same_file = 0x070a6f14;
 SECTIONS { . = 0x071bc920; .all : { *(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) . = ALIGN(4); } /DISCARD/ : { *(.ARM.*) *(.comment) *(.note*) } }

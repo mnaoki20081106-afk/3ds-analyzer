@@ -161,6 +161,15 @@ text = text.replace(mark, f"""{line}
   「その他のツール > プラグインの設定 > フリック入力」で選べます。
 
 """.encode().replace(b'\n', nl) + mark)
+mark2 = '【コードエディタの Options】\n'.encode().replace(b'\n', nl)
+assert text.count(mark2) == 1
+text = text.replace(mark2, '''【GitHubからARコードを取り込む】
+・メインメニューの「GitHubからARコードを取り込む」で、
+  GitHub の cheats/<タイトル ID>.txt をダウンロードして、今のコードと入れ替えます。
+・今のコードは先にバックアップします。
+  「便利ツール > バックアップ > Action Replay の自動バックアップ」の「リストア」で戻せます。
+
+'''.encode().replace(b'\n', nl) + mark2)
 packed = None
 for mem in (9, 8):
     for strategy in (0, 1):
@@ -199,6 +208,9 @@ blob = open(os.path.join(here, 'flick', 'flick.bin'), 'rb').read()
 sym = {n: int(a, 16) for a, n in (l.split() for l in open(os.path.join(here, 'flick', 'flick.sym')))}
 ro_size, data_off, data_size, bss = (struct.unpack_from('<I', d, o)[0] for o in (0x68, 0x60, 0x6c, 0x70))
 assert data_off + data_size == ROMFS and END + bss == 0x071bc920 and len(blob) % 4 == 0
+i = sym['hook_repo'] - 0x071bc920
+assert blob[i:i + 11] == b'OWNER/REPO\0' and len(REPO) < 64
+blob = blob[:i] + REPO.encode().ljust(64, b'\0') + blob[i + 64:]
 def call(src, name): return branch(src, sym[name]) | 0x01000000
 def jump(src, name): return branch(src, sym[name])
 put(0x07001df8, branch(0x07001df8, 0x070e1aac), jump(0x07001df8, 'hook_menu'))     # three folders moved out of "other tools"

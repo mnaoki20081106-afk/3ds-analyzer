@@ -1,4 +1,5 @@
-/* Flick input for the plugin's own keyboard (JpKeyboard), plus the flattened main menu.
+/* Flick input for the plugin's own keyboard (JpKeyboard), the flattened main menu, and the
+ * import of Action Replay codes from the repository.
  *
  * Built by build.sh as a flat binary that patch_yota.py appends after .bss. It calls the
  * original functions of v2.7.0 by address (sdk.ld) and is entered through the hooks that
@@ -424,6 +425,136 @@ void hook_settings(void *folder, void *entry) {
     folder_add_entry(folder, entry);
     str_free(&note); str_free(&name);
 }
+/* ---- Action Replay codes from the repository: cheats/<title ID>.txt ---- */
+extern void  *http_make(void *client, const Str *url);
+extern void  http_header(void *client, const Str *name, const Str *value), http_timeout(void *client, int seconds);
+extern int   http_get(void *client, Str *body), http_status(void *client);
+extern void  http_free(void *client);
+extern int   online_flag(void), online(void);
+extern u64   title_id(void);
+extern void  format(Str *, const char *, ...);
+extern void  progress(float, const Str *title, const Str *line, const Str *, const Str *, int cancel);
+extern void  box_make(void *box, const Str *title, const Str *text, int type, int);
+extern int   box_show(void *box);
+extern void  box_free(void *box);
+extern void  file_make(void *file), file_free(void *file), file_close(void *file);
+extern int   file_open(void *file, const Str *path, int mode), file_write(void *file, const void *, u32), file_flush(void *file);
+extern int   file_exists(const Str *path), file_delete(const Str *path);
+extern void  ar_path(Str *), ar_save(void), ar_unload(void);        /* file in use, save edits, forget (read again when opened) */
+extern int   ar_backup(const Str *path), ar_replace(const Str *from, const Str *to), same_file(const Str *, const Str *);
+
+char hook_repo[64] = "OWNER/REPO";                                  /* filled in by patch_yota.py */
+static const char ar_title[] = "ARコードの取り込み";
+
+static int ask(Str *text, int type) {                               /* 0 OK, 2 yes / no; frees the text */
+    Str t; void *box; int r;
+    str_make(&t, ar_title);
+    box_make(&box, &t, text, type, 0); r = box_show(&box); box_free(&box);
+    str_free(&t); str_free(text);
+    return r;
+}
+static void say(const char *s) { Str t; str_make(&t, s); ask(&t, 0); }
+
+static int fetch(const char *url, Str *body) {
+    u64 client[64]; Str a, b; int code = 0;                         /* 0x198 bytes in the original */
+    str_make(&a, url); http_make(client, &a); str_free(&a);
+    str_make(&a, "User-Agent"); str_make(&b, "Mana-Plugin"); http_header(client, &a, &b); str_free(&b); str_free(&a);
+    str_make(&a, "Accept"); str_make(&b, "application/vnd.github.raw+json"); http_header(client, &a, &b); str_free(&b); str_free(&a);
+    http_timeout(client, 20);
+    if (http_get(client, body)) code = http_status(client);
+    http_free(client);
+    return code;
+}
+static int hex(int c) { return (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'f'); }
+/* removes a byte order mark and CRs; number of names, 0 if this is not a code file */
+static int check_codes(Str *t) {
+    const char *p = t->s, *end = p + t->len; char *q = (char *)t->s;
+    if (t->len >= 3 && (u8)p[0] == 0xef && (u8)p[1] == 0xbb && (u8)p[2] == 0xbf) p += 3;
+    for (; p != end; p++) { if (!*p) return 0; if (*p != '\r') *q++ = *p; }
+    *q = 0; t->len = q - t->s;
+    int names = 0, lines = 0;
+    for (p = t->s; *p; ) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '[' && !((p[1] == '+' && p[2] == '+') || (p[1] == '-' && p[2] == '-'))) names++;
+        int i = 0;
+        while (i < 17 && (i == 8 ? p[i] == ' ' : hex(p[i]))) i++;
+        if (i == 17) lines++;
+        while (*p && *p++ != '\n');
+    }
+    return lines ? names : 0;
+}
+static int write_file(const Str *path, const Str *text) {
+    u64 file[16]; int ok = 0;                                       /* 0x50 bytes in the original */
+    file_make(file);
+    if (!file_open(file, path, 0x17)) {
+        ok = !file_write(file, text->s, text->len);
+        ok &= !file_flush(file);
+        file_close(file);
+    }
+    file_free(file);
+    if (!ok) file_delete(path);
+    return ok;
+}
+static void install(const Str *body, int names) {
+    Str path, tmp, m;
+    ar_path(&path);
+    if (!path.len) { str_free(&path); say("コードのファイルの場所が分かりませんでした。"); return; }
+    format(&tmp, "%s.new", path.s);
+    if (!write_file(&tmp, body)) say("SD カードに書き込めませんでした。\n今のコードはそのままです。");
+    else {
+        ar_save();
+        int old = file_exists(&path) == 1;
+        if (old && same_file(&path, &tmp)) { file_delete(&tmp); say("今のコードと同じです。\n取り込むものはありません。"); }
+        else {
+            format(&m, "GitHub のコード: %d 個\n\n%s\nに入れます。%s\n\n取り込みますか？", names, path.s,
+                   old ? "\n今のコードはバックアップしてから入れ替えます。\nON にしていたコードは止まります。" : "");
+            if (!ask(&m, 2)) file_delete(&tmp);
+            else if (old && !ar_backup(&path)) {
+                file_delete(&tmp);
+                say("今のコードをバックアップできなかったので、やめました。\n今のコードはそのままです。");
+            } else if (!ar_replace(&tmp, &path)) {
+                file_delete(&tmp);
+                say("コードを入れ替えられませんでした。");
+            } else {
+                ar_unload();
+                format(&m, "取り込みました。(%d 個)\n\nAction Replay を開くと、新しいコードが出ます。", names);
+                ask(&m, 0);
+            }
+        }
+    }
+    str_free(&tmp); str_free(&path);
+}
+void hook_import(void *entry) {
+    if (!online_flag() && !online()) { say("インターネットに接続されていません。"); return; }
+    static const char *const urls[2] = {                            /* the API has no 5 minute cache, but a limit per hour */
+        "https://api.github.com/repos/%s/contents/cheats/%016llX.txt",
+        "https://raw.githubusercontent.com/%s/HEAD/cheats/%016llX.txt"};
+    u64 id = title_id();
+    Str t, l, e, body, m;
+    str_make(&t, ar_title); str_make(&l, "GitHub を確認しています..."); str_make(&e, ""); str_make(&body, "");
+    progress(0, &t, &l, &e, &e, 0);
+    str_free(&e); str_free(&l); str_free(&t);
+    int code = 0;
+    for (int i = 0; i < 2 && code != 200 && code != 404; i++) {
+        format(&m, urls[i], hook_repo, id);
+        code = fetch(m.s, &body);
+        str_free(&m);
+    }
+    if (code == 404) {
+        format(&m, "このゲームのコードは、まだ GitHub にありません。\n\nファイル名: cheats/%016llX.txt\n(プッシュした直後は、1 分ほど待ってください)", id);
+        ask(&m, 0);
+    } else if (code != 200) {
+        if (code) format(&m, "ダウンロードできませんでした。(HTTP %d)\n今のコードはそのままです。", code);
+        else format(&m, "ダウンロードできませんでした。今のコードはそのままです。\n%s", body.s);
+        ask(&m, 0);
+    } else {
+        int names = check_codes(&body);
+        if (names) install(&body, names);
+        else say("ファイルの中に Action Replay のコードがありません。\n今のコードはそのままです。");
+    }
+    str_free(&body);
+}
+
 /* when the "other tools" folder is added to the menu: analysis, useful tools and string encoding
    become folders of the main menu, before it; the rest stays inside */
 void hook_menu(u8 *menu, u8 *other) {
@@ -438,6 +569,14 @@ void hook_menu(u8 *menu, u8 *other) {
         *(void ***)(box + 0x6c) = a + 3;
         menu_append(box, info, 0);          /* also renumbers it */
     }
+    void *entry = new_(0x18);
+    Str name, note;
+    str_make(&name, "GitHubからARコードを取り込む");
+    str_make(&note, "GitHub の cheats フォルダにある、このゲームのコード(タイトル ID.txt)をダウンロードして、今のコードと入れ替えます。\n"
+                    "今のコードはバックアップします。\nインターネットにつながっている必要があります。");
+    entry_make(entry, &name, 0, hook_import, &note);
+    menu_append(root, *(void **)((u8 *)entry + 0x14), 0);
+    str_free(&note); str_free(&name);
     menu_append(root, box, 0);
 }
 /* help texts, pointed to by patch_yota.py */
