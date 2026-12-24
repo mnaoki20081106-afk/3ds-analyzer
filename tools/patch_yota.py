@@ -258,6 +258,16 @@ for a, old, name in ((0x070626c4, 0x070e2e80, 'hook_wp_list'), (0x07062cfc, 0x07
                      (0x07062878, 0x07003084, 'hook_wp_color')):
     put(a, branch(a, old) | 0x01000000, call(a, name))
 put(0x070aed5c, word(0x070aed5c), jump(0x070aed5c, 'hook_free_slot'))
+#    breakpoints replace one instruction, which may be a branch or PC-relative (tools/flick/bp.c)
+for a, name in ((0x0701755c, 'hook_bp_on'), (0x070176bc, 'hook_bp_off'),
+                (0x07017e0c, 'hook_bp_original'), (0x07017e94, 'hook_bp_remove')):
+    put(a, word(a), jump(a, name))
+put(0x07018ebc, branch(0x07018ebc, 0x0701733c) | 0x01000000, call(0x07018ebc, 'hook_bp_ok'))
+put(0x07018ed4, branch(0x07018ed4, 0x0701733c) | 0x01000000, 0xe3a00001)   # second instruction: always fine
+put(0x07018e88, 0xe287e008, 0xe287e004)   # two breakpoints may be next to each other
+put(0x07018f70, 0xe2828008, 0xe2828004)
+shorten('この位置には設定できません。\n\n%08X: %08X\n%08X: %08X\n\n分岐命令 / PC 相対命令が含まれています。\n1、2 命令ずらしてください。',
+        'この位置には設定できません。\n\n%08X: %08X\n%08X: %08X\n\n動かせない命令です。\n1、2 命令ずらしてください。')
 i = ROMFS
 d[i:i] = bytes(bss) + blob
 struct.pack_into('<2I', d, 0x6c, data_size + bss + len(blob), 0)

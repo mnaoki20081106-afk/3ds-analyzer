@@ -43,3 +43,7 @@ draw_small = 0x070caad8;    col_field = 0x0719a8dc;      col_disabled = 0x0719a9
 col_field_border = 0x0719a8ec; col_tab = 0x0719a8e4;     col_silver = 0x0719a914;
 col_on = 0x0719a8d4;        col_red = 0x0719a92c;        col_menu_text = 0x071b74c8;
 wp_info = 0x070ae96c;       color_code = 0x07003084;
+/* bp.c */
+write32 = 0x070df1d4;       movable = 0x0701733c;        clear_icache = 0x07087bf0;
+get_process_info = 0x0714ff84; bp_hit = 0x07017a70;      bp_used = 0x071ac408;
+bp_stubs = 0x071af000;

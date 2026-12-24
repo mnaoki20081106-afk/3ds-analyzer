@@ -589,3 +589,4 @@ const char help_hold2[]  = "　(\ue000 を離すと入る、\ue001 でやめる)
 const char help_touch[]  = "かな・数字・英字 : キーを上下左右にフリック\n空白を左右にフリック : カーソル移動\n";
 
 #include "watch.c"
+#include "bp.c"
