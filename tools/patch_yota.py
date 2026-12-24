@@ -4,8 +4,8 @@
 usage: patch_yota.py original.3gx custom.3gx
 
 - no automatic checks/prompts when the menu is first opened
-- removes: feedback to the author, "news and replies", the start-up check settings,
-  the modified Luma3DS install/update entries
+- removes: feedback to the author, news and replies, the start-up check settings,
+  the modified Luma3DS install/update entries and release notes
 - keeps manual update checks, with a warning that an official update replaces this build
 """
 import hashlib, struct, sys
@@ -48,9 +48,14 @@ UPDATE = (0x07007fa0, 0x07008c6c)  # Update_Check
 put(0x0703746c, 0xe92d4010, 0xe3a00000)  # mov r0, #0
 put(0x07037470, 0xe1a04000, 0xe12fff1e)  # bx lr
 
-# 2. skip creating the feedback entry and the start-up check settings entry
+# 2. skip creating the feedback, start-up check settings and news entries
 put(0x0702d16c, 0xe3a00018, branch(0x0702d16c, 0x0702d1cc))
 put(0x0702d4e4, 0xe3a00018, branch(0x0702d4e4, 0x0702d53c))
+put(0x0702e7a0, 0xe3a00018, branch(0x0702e7a0, 0x0702e7f8))  # "show news"
+
+#    recent release notes: no "plugin or modified Luma3DS?" question, always the plugin
+put(0x07008c70, 0xe59f0610, 0xe3a05000)                       # mov r5, #0 (choice)
+put(0x07008c78, 0xe5903000, branch(0x07008c78, 0x07008d1c))
 
 # 3. update folder: {update, news, dict, luma, luma update} -> {update, dict}
 put(0x0702d3ac, 0xe58d90a0, 0xe58d909c)  # str r9, [sp, #0x9c]
@@ -66,10 +71,12 @@ warn = '\n※公式版に置き換わり、\nカスタムした内容は消え�
 assert len(warn) <= size
 d[off(free):off(free) + size] = warn.ljust(size, b'\0')
 retarget(find('\nアップデートしますか？'), free, *UPDATE)
-news = find('製作者からのお知らせを表示します。\n新しいお知らせは、メニューを初めて開いたときにも表示されます。')
-cut = news + len('製作者からのお知らせを表示します。'.encode())
-assert not refs(cut, news + len(cstr(news).encode()) + 1)
-d[off(cut)] = 0
+def shorten(old, new):
+    a, o, n = find(old), old.encode(), new.encode()
+    assert len(n) <= len(o) and not refs(a + 1, a + len(o) + 1)
+    d[off(a):off(a) + len(o)] = n.ljust(len(o), b'\0')
+shorten('このプラグインか拡張版 Luma3DS の、最近 10 個のアップデート内容を表示します。\nインターネットにつながっている必要があります。',
+        'このプラグインの、最近 10 個のアップデート内容を表示します。\nインターネットにつながっている必要があります。')
 
 open(sys.argv[2], 'wb').write(d)
 print(sys.argv[2], len(d), 'bytes', hashlib.sha256(d).hexdigest())
