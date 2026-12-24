@@ -1,13 +1,16 @@
 @ Snack World: camera-relative move. hook1 replaces "bl 0x6f37c4" @6380f4, hook2 replaces "vstr s17,[r6,#0x31c]" @650314
 .syntax unified
-@ build: tools/ar/routine.py THIS 792200 8B8E04 6380F4=EB02EDB2:move:bl 650314=EDC68AC7:cam
+@ build: tools/ar/routine.py THIS 792200 8B8E04 6380F4=EB02EDB2:move:bl 650314=EDC68AC7:cam key:8000=8B8E08:2 key:4000=8B8E0C:2
 .arm
 .fpu vfpv2
 .global _start
 @ extern game_input 0x6f37c4
 @ extern get_object 0x42268c
 @ extern camera_next 0x650318
-.equ FLAG, 0x008B8E00
+.equ FLAG, 0x008B8E00    @ frames to hold the camera
+@ FLAG+8 / +12: ZR / ZL held, set by the code's own key check (the game only sees
+@ these keys while its extra pad connection is up). Counted down here, so they expire.
+@ FLAG+16: object whose ground snapping is switched off while it is moved up or down
 _start:
 move:
     push {r4-r8,lr}
@@ -22,32 +25,64 @@ move:
     ldr r4,[r5,#0xbc]      @ held: 0 left 1 right 2 up 3 down 7 B 12 ZL 13 ZR
     tst r4,#0x80
     biceq r4,r4,#0xf
+    ldr r2,=FLAG
+    ldr r1,[r2,#8]
+    subs r1,r1,#1
+    strpl r1,[r2,#8]
+    orrpl r4,r4,#0x2000
+    ldr r1,[r2,#12]
+    subs r1,r1,#1
+    strpl r1,[r2,#12]
+    orrpl r4,r4,#0x1000
     tst r4,#0xf
     tsteq r4,#0x3000
+    ldreq r1,[r2,#16]
+    cmpeq r1,#0
     beq out
     add r0,r7,#0xa20
     bl get_object          @ player object
     cmp r0,#0
-    beq out
+    beq gone
     ldr r1,[r0,#4]
     cmp r1,#0
-    beq out
+    beq gone
     ldrb r1,[r0,#0x135]
     cmp r1,#0
     bne out
+    ldr r3,=FLAG
+    ldr r2,[r3,#16]
+    ldrb r1,[r0,#0x13c]
+    tst r4,#0x3000
+    beq 1f
+    tst r1,#8              @ stuck to the ground: let go while moving up or down
+    beq 2f
+    bic r1,r1,#8
+    strb r1,[r0,#0x13c]
+    str r0,[r3,#16]
+2:  ldrb r1,[r0,#0x13e]    @ one-shot snap requests
+    bic r1,r1,#0x18
+    strb r1,[r0,#0x13e]
+    b 3f
+1:  cmp r2,#0              @ released: back to how it was
+    beq 3f
+    mov ip,#0
+    str ip,[r3,#16]
+    cmp r2,r0
+    orreq r1,r1,#8
+    strbeq r1,[r0,#0x13c]
+3:  tst r4,#0xf
+    tsteq r4,#0x3000
+    beq out
     vldr s8,step
     vldr s7,zero
     vmov s6,s7             @ dy
     tst r4,#0x2000
     vldrne s5,rise
     vaddne.f32 s6,s6,s5
-    ldrb r1,[r0,#0x13d]
-    tst r1,#0x10           @ standing on ground: do not sink through it
-    bne 1f
     tst r4,#0x1000
     vldrne s5,rise
     vsubne.f32 s6,s6,s5
-1:  ands r1,r4,#0xf
+    ands r1,r4,#0xf
     beq stick
     vldr s0,[r8]           @ right.x
     vldr s1,[r8,#8]        @ right.z
@@ -90,7 +125,7 @@ move:
     str r1,[r5,#0xcc]
     b apply
 stick:
-    vcmp.f32 s6,s7         @ ZL on the ground: nothing to do
+    vcmp.f32 s6,s7         @ ZL and ZR together: nothing to do
     vmrs apsr_nzcv,fpscr
     beq out
     vldmia r6,{s2,s3}      @ ZR/ZL + circle pad: steer in the air
@@ -107,6 +142,11 @@ apply:
     ldrb r1,[r0,#0x13c]
     orr r1,r1,#2           @ the game's own "placed here" flag
     strb r1,[r0,#0x13c]
+    b out
+gone:
+    ldr r2,=FLAG
+    mov r1,#0
+    str r1,[r2,#16]
 out:
     pop {r4-r8,pc}
 cam:
