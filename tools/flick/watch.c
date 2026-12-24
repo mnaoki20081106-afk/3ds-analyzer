@@ -350,16 +350,16 @@ static void wp_draw(void) {
     ui_label("アドレス:", LINE(1));
     if (w->addr) format(&s, "%08X", w->addr); else str_make(&s, "タップして入力");
     ui_field(ADDR, s.s, 1, LINE(1)); str_free(&s);
-    for (int i = 0; i < 5; i++) ui_tab(FORMAT + i, formats[i], i == w->format, L + 51 * i, LINE(2), 46);
+    for (int i = 0; i < 5; i++) ui_tab(FORMAT + i, formats[i], i == w->format, L + 50 * i + ((i + 1) >> 1), LINE(2), 48);
     ui_label("アクセス:", LINE(3));
-    for (int i = 0; i < 3; i++) ui_tab(KIND + i, kinds[i], i == w->kind - 1, 100 + 61 * i, LINE(3), 58);
+    for (int i = 0; i < 3; i++) ui_tab(KIND + i, kinds[i], i == w->kind - 1, 100 + 61 * i - (i >> 1), LINE(3), i == 1 ? 58 : 59);
     ui_switch(STOP, "止めてウォッチポイント解析:", w->stop, LINE(4));
     ui_button(HITS, "", L, LINE(5) + 2, R - L, w->unique ? col_field : col_disabled, black);
     format(&s, "ヒットしたアドレス (%u)", w->unique); small(s.s, L + 6, LINE(5) + 5, black); str_free(&s);
     for (int i = 0; i < 5; i++) box(195 + i, LINE(5) + 6 + i, 1, 9 - 2 * i, black);
     small("一覧へ飛ぶ", 206, LINE(5) + 5, black);
     ui_button(HEX, "HEXエディターで開く", L, 195, 134, w->addr ? col_field : col_disabled, black);
-    ui_button(DEL, "アドレスを削除", 168, 195, 112, w->addr ? del_col : col_disabled, w->addr ? col_white : black);
+    ui_button(DEL, "アドレスを削除", 166, 195, 114, w->addr ? del_col : col_disabled, w->addr ? col_white : black);
 }
 static void wp_screen(void) {
     int paused = ui_open();
