@@ -39,7 +39,7 @@ D2000000 00000000
 
 ## 新しい版を配信する手順
 1. `patch_yota.py` に変更を加える
-2. `python3 tools/publish.py 元の.3gx 13 "変更の説明"` を実行する(13 は v2.**13**.0 の番号。前より大きくする)
+2. `python3 tools/publish.py 元の.3gx 14 "変更の説明"` を実行する(14 は v2.**14**.0 の番号。前より大きくする)
 3. `dist/` もまとめてコミットし、既定のブランチにプッシュする(反映まで 5 分ほどかかることがあります)
 
 元の 3gx は <https://github.com/Yota1430/Yota-Plugin.3gx/releases/download/v2.7.0/YotaPlugin-Nocheat.3gx> です。

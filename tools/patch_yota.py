@@ -241,6 +241,9 @@ retext('SELECT : かな → カナ → 英数 → 記号\n', 'help_select')
 retext('かなのキーで \ue000 長押し : ゛ ゜ 小 の小窓\n', 'help_hold')
 retext('　(\ue006 左右で選んで、\ue000 を離すと入る)', 'help_hold2')
 retext('かなを長押し : ゛ ゜ 小 を選択可能\n', 'help_touch')
+#    delete key right after a conversion: removes one character instead of going back to the kana
+put(0x0709514c, branch(0x0709514c, 0x07095268) & 0x0fffffff, branch(0x0709514c, 0x07095268))
+shorten('確定した直後に削除キー : かなに戻る\n', '')
 i = ROMFS
 d[i:i] = bytes(bss) + blob
 struct.pack_into('<2I', d, 0x6c, data_size + bss + len(blob), 0)
