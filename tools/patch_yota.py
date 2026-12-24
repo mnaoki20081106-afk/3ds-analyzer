@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Customise YotaPlugin-Nocheat.3gx v2.7.0 (only the exact build whose SHA-256 is below).
 
-usage: patch_yota.py original.3gx custom.3gx [NAME] [OWNER/REPO]
+usage: patch_yota.py original.3gx custom.3gx [NAME] [OWNER/REPO] [MINOR]
 
 - shows and uses NAME (4 ASCII letters, default Nova) instead of "Yota", also for the
   folder and files on the SD card; updates and the dictionary come from
-  the releases of OWNER/REPO (public; assets NovaPlugin.3gx and JPDict.bin, tag vX.Y.Z)
+  the releases of OWNER/REPO (public; assets NovaPlugin.3gx and JPDict.bin, tag v2.MINOR.0;
+  raise MINOR above 7 for every new release so that consoles see it as newer)
 - no automatic checks/prompts when the menu is first opened, and no prompt to switch to
   the author's game-specific build
 - removes: feedback to the author, news and replies, the start-up check settings,
@@ -138,6 +139,13 @@ for mem in (9, 8):
 assert len(packed) <= room, (len(packed), room)
 d[start:start + max(length, len(packed))] = packed.ljust(max(length, len(packed)), b'\0')
 struct.pack_into('<Q', d, size_at, len(packed))
+
+# 8. version 2.MINOR.0
+MINOR = int(sys.argv[5]) if len(sys.argv) > 5 else 7
+assert 7 <= MINOR <= 255
+for a in (0x07001e50, 0x070063d8, 0x07025f14, 0x07084224): put(a, 0xe3a03007, 0xe3a03000 | MINOR)
+assert [word(0x071729f0 + i) for i in (0, 4, 8)] == [2, 7, 0]
+put(0x071729f4, 7, MINOR)
 
 open(sys.argv[2], 'wb').write(d)
 print(sys.argv[2], len(d), 'bytes', hashlib.sha256(d).hexdigest())
