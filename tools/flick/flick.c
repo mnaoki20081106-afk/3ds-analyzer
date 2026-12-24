@@ -445,10 +445,11 @@ extern int   ar_backup(const Str *path), ar_replace(const Str *from, const Str *
 
 char hook_repo[64] = "OWNER/REPO";                                  /* filled in by patch_yota.py */
 static const char ar_title[] = "ARコードの取り込み";
+static const char *ask_title = "確認";
 
 static int ask(Str *text, int type) {                               /* 0 OK, 2 yes / no; frees the text */
     Str t; void *box; int r;
-    str_make(&t, ar_title);
+    str_make(&t, ask_title);
     box_make(&box, &t, text, type, 0); r = box_show(&box); box_free(&box);
     str_free(&t); str_free(text);
     return r;
@@ -524,7 +525,7 @@ static void install(const Str *body, int names) {
     }
     str_free(&tmp); str_free(&path);
 }
-void hook_import(void *entry) {
+static void import(void) {
     if (!online_flag() && !online()) { say("インターネットに接続されていません。"); return; }
     static const char *const urls[2] = {                            /* the API has no 5 minute cache, but a limit per hour */
         "https://api.github.com/repos/%s/contents/cheats/%016llX.txt",
@@ -555,6 +556,8 @@ void hook_import(void *entry) {
     str_free(&body);
 }
 
+void hook_import(void *entry) { ask_title = ar_title; import(); ask_title = "確認"; }
+
 /* when the "other tools" folder is added to the menu: analysis, useful tools and string encoding
    become folders of the main menu, before it; the rest stays inside */
 void hook_menu(u8 *menu, u8 *other) {
@@ -584,3 +587,5 @@ const char help_select[] = "SELECT : かな → カナ → 英字 → 記号 →
 const char help_hold[]   = "フリックのキー : \ue000 を押したまま \ue006 で向きを選ぶ\n";
 const char help_hold2[]  = "　(\ue000 を離すと入る、\ue001 でやめる)";
 const char help_touch[]  = "かな・数字・英字 : キーを上下左右にフリック\n空白を左右にフリック : カーソル移動\n";
+
+#include "watch.c"

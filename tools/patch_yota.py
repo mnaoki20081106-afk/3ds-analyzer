@@ -244,6 +244,11 @@ retext('かなを長押し : ゛ ゜ 小 を選択可能\n', 'help_touch')
 #    delete key right after a conversion: removes one character instead of going back to the kana
 put(0x0709514c, branch(0x0709514c, 0x07095268) & 0x0fffffff, branch(0x0709514c, 0x07095268))
 shorten('確定した直後に削除キー : かなに戻る\n', '')
+#    one-screen management of watchpoints and breakpoints (tools/flick/watch.c)
+for old, name in ((0x07062468, 'hook_wp'), (0x070194c0, 'hook_bp')): retarget(old, sym[name], *OTHER)
+for a, name in ((0x070626c4, 'hook_list'), (0x07062cfc, 'hook_detail'), (0x07019540, 'hook_list'), (0x07019980, 'hook_detail')):
+    put(a, branch(a, 0x070e2e80) | 0x01000000, call(a, name))
+put(0x070aed5c, word(0x070aed5c), jump(0x070aed5c, 'hook_free_slot'))
 i = ROMFS
 d[i:i] = bytes(bss) + blob
 struct.pack_into('<2I', d, 0x6c, data_size + bss + len(blob), 0)

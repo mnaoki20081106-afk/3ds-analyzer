@@ -25,3 +25,21 @@ file_delete = 0x070dff34;   ar_path = 0x070a73f4;        ar_save = 0x070b59d4;
 ar_unload = 0x070b5b70;     ar_backup = 0x070a8638;      ar_replace = 0x070a7860;
 same_file = 0x070a6f14;
 SECTIONS { . = 0x071bc920; .all : { *(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) . = ALIGN(4); } /DISCARD/ : { *(.ARM.*) *(.comment) *(.note*) } }
+/* watch.c */
+buttons_down = 0x071b75c8;  scan_input = 0x070e1864;     touch_pos = 0x070de600;
+closing = 0x070a996c;       pause_game = 0x070ad134;     resume_game = 0x070ac794;
+pauses = 0x071b4ac0;        use_screen = 0x070cc400;     end_frame = 0x070cc7d8;
+menu_open = 0x070e1b6c;     menu_keeps_top = 0x070e1b64; restore_screens = 0x070ab508;
+restore_screen = 0x070ab2b8; bottom_screen = 0x071b4838;
+number_make = 0x070e29a8;   number_ask = 0x070e332c;     number_free = 0x070e2e10;
+list_choose = 0x070e2e80;   readable = 0x070ac8dc;       is_emulator = 0x070def60;
+hex_editor = 0x070dd70c;
+wp_slots = 0x071b4af0;      wp_set = 0x070aefdc;         wp_clear = 0x070af110;
+wp_set_format = 0x070aed9c; wp_set_stop = 0x0702547c;    wp_menu = 0x07062468;
+bp_list = 0x071ac3fc;       bp_table = 0x071ac428;       bp_menu = 0x070194c0;
+bp_tidy = 0x07018d84;
+window_draw = 0x070c6e20;   window_titled = 0x070c6e84;  window_touch = 0x070c6f74;
+window_closed = 0x070c6f8c; window_top = 0x071b627c;     window_bottom = 0x071b62a4;
+draw_small = 0x070caad8;    col_field = 0x0719a8dc;      col_disabled = 0x0719a910;
+col_field_border = 0x0719a8ec; col_tab = 0x0719a8e4;     col_silver = 0x0719a914;
+col_on = 0x0719a8d4;        col_menu_text = 0x071b74c8;
