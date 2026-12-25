@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>3gxプレビュー</title>
+<meta name="claude:search" content="Preview and editor for the menu of a Nintendo 3DS 3GX plugin (CTRPluginFramework). Shows the top and bottom screen as the plugin draws them, on a turquoise handheld. The reader opens folders, reorders, renames, moves, adds and deletes entries, and copies the changes as instructions for Claude. Also: cheat menu editor, 3DS plugin menu simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101416);--ink:light-dark(#14181a,#eef3f4);--soft:light-dark(#5a666b,#9fb0b6);
+--line:light-dark(#d5dde0,#2d383c);--field:light-dark(#f2f5f6,#1b2225);--shell:light-dark(#19b3c6,#0b5966);--key:light-dark(#0b8a9b,#083f49);
+--pick:light-dark(#d6f3f7,#123d46);--act:light-dark(#c8324a,#ff8194);--on:light-dark(#fff,#1b0509)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic UI",sans-serif;overflow-x:clip}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.1;font-weight:800;margin:0;overflow-wrap:anywhere}
+h2{font-size:20px;line-height:1.2;font-weight:800;margin:0}
+p{margin:0}small,.small{font-size:13.5px;color:var(--soft)}
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+#left{display:contents}
+.shell{background:var(--shell);padding:12px 16px;display:flex;justify-content:center}
+#upper{position:sticky;top:0;z-index:3}
+canvas{display:block;width:100%;height:auto;border-radius:3px;background:#000;touch-action:manipulation}
+.lcd{background:#0b0d0e;padding:8px;border-radius:12px;width:100%}
+#upper .lcd{max-width:min(516px,62vh)}#lower .lcd{max-width:min(416px,50vh)}
+#lower{align-items:center;gap:14px;padding-top:0;flex-wrap:wrap}
+#keys{display:flex;gap:28px;align-items:center;justify-content:center;width:100%}
+#pad{display:grid;grid-template:repeat(3,44px)/repeat(3,44px)}#ab{display:flex;gap:12px}
+#keys button{background:var(--key);color:#fff;border:0;font-weight:800;border-radius:8px;width:44px;height:44px;padding:0}
+#ab button{border-radius:50%;width:56px;height:56px;font-size:18px}
+#right{padding:24px 16px 48px;display:grid;gap:26px;align-content:start}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);padding:6px 14px;font-weight:500}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--act);border-color:var(--act);color:var(--on);font-weight:800}
+input,textarea,select{width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--field);padding:8px 12px;font-size:16px}
+textarea{resize:vertical;line-height:1.5}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+label{display:grid;gap:4px;font-weight:500}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.push{margin-left:auto}
+#crumb button{border:0;padding:4px 6px;text-decoration:underline;text-underline-offset:3px;background:none}
+#list{list-style:none;margin:0;padding:0;border-block:1.5px solid var(--line)}
+#list li{display:flex;align-items:center;border-bottom:1px solid var(--line);background:var(--bg)}
+#list li:last-child{border:0}#list li.sel{background:var(--pick)}#list li.drag{opacity:.55;position:relative;z-index:1}
+#list li.gone .n{text-decoration:line-through;opacity:.55}
+.grip{touch-action:none;cursor:grab;border:0;background:none;padding:0;width:40px;color:var(--soft);flex:none}
+.grip svg{display:block;margin:auto}
+.n{flex:1;text-align:left;border:0;background:none;padding:8px 4px;overflow-wrap:anywhere;font-weight:500}
+.tag{font-size:13px;padding:0 8px;border-radius:6px;background:var(--act);color:var(--on);margin-left:6px;white-space:nowrap;font-weight:500;text-decoration:none;display:inline-block}
+.kind{flex:none;font-size:13px;color:var(--soft);padding-right:10px}
+#edit{background:var(--field);border-radius:14px;padding:18px;display:grid;gap:14px}#edit input,#edit textarea,#edit select{background:var(--bg)}
+#warn{color:var(--act);font-weight:500}#warn:empty{display:none}
+#out{min-height:220px;font-size:15px}
+#say{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:9}#say.show{opacity:1}
+@media(min-width:900px){main{grid-template-columns:minmax(360px,46%) minmax(0,1fr);min-height:100vh}
+#left{display:flex;flex-direction:column;align-items:stretch;justify-content:center;background:var(--shell);position:sticky;top:0;height:100vh}
+#upper{position:static}#right{padding:36px clamp(24px,3vw,48px) 64px}#keys{gap:60px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main>
+<div id="left">
+<div class="shell" id="upper"><div class="lcd"><canvas id="top" width="800" height="480" aria-label="上画面"></canvas></div></div>
+<div class="shell" id="lower"><div class="lcd"><canvas id="bottom" width="640" height="480" aria-label="下画面"></canvas></div>
+<div id="keys"><div id="pad"><i></i><button data-k="up" aria-label="上">▲</button><i></i><button data-k="left" aria-label="左">◀</button><i></i><button data-k="right" aria-label="右">▶</button><i></i><button data-k="down" aria-label="下">▼</button></div>
+<div id="ab"><button data-k="b">B</button><button data-k="a">A</button></div></div></div>
+</div>
+<div id="right">
+<header><h1 id="file">読み込み中</h1><p id="about" class="small"></p></header>
+<section style="display:grid;gap:12px">
+<div class="row"><nav id="crumb" class="row"></nav><span class="push row"><button id="undo">元に戻す</button><button id="redo">やり直す</button></span></div>
+<input id="find" type="search" placeholder="全フォルダから探す" aria-label="全フォルダから探す" autocomplete="off">
+<ol id="list"></ol>
+<div class="row"><button id="addc">コードを追加</button><button id="addf">フォルダを追加</button></div>
+</section>
+<section id="edit"></section>
+<section style="display:grid;gap:12px">
+<h2>Claudeへの指示</h2>
+<label for="free">全体への要望（任意）<textarea id="free" rows="2" placeholder="例: 似た機能のコードを1つにまとめて"></textarea></label>
+<textarea id="out" readonly aria-label="Claudeへの指示文"></textarea>
+<div class="row"><button id="copy" class="main">指示をコピー</button><button id="reset">編集を全部消す</button></div>
+</section>
+<p class="small" id="truth"></p>
+</div></main>
+<div id="say" role="status"></div>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+/*RENDER*/
+</script>
+<script>{
+const D = JSON.parse(document.getElementById('data').textContent), $ = i => document.getElementById(i);
+const R = makeRenderer(D, async b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+const KIND = { folder: 'フォルダ', check: 'チェック', gear: '歯車', text: '文字だけ' };
+const clone = x => JSON.parse(JSON.stringify(x));
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const plain = s => R.plain(s);
+const orig = new Map();                                   // id -> {node, parent, path}
+(function walk(n, parent, path) {
+  orig.set(n.id, { node: n, parent, path });
+  (n.items || []).forEach(k => walk(k, n, [...path, n]));
+})(D.tree, null, []);
+
+let S = { tree: clone(D.tree), free: '', next: 1e6 }, at = [D.tree.id], sel = 0, note = false, scroll = 0, past = [], future = [], ready = false;
+const KEY = '3gx:' + D.tid + ':' + [...JSON.stringify(D.tree)].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 7);
+
+// ---- the tree
+const find = (id, n = S.tree, parent = null) => {
+  if (n.id === id) return { n, parent };
+  for (const k of n.items || []) { const r = find(id, k, n); if (r) return r; }
+  return null;
+};
+const folder = () => {
+  while (at.length > 1 && !(find(at.at(-1)) && !find(at.at(-1)).n.gone)) at.pop();
+  return find(at.at(-1)).n;
+};
+const live = f => f.items.filter(i => !i.gone);
+const cur = () => live(folder())[sel];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+function change(f, merge) {
+  const now = clone(S), top = past.at(-1);
+  if (!(merge && top && top.merge === merge)) past.push({ S: now, at: [...at], sel, merge });
+  if (past.length > 200) past.shift();
+  future = [];
+  f(); save();
+  sel = Math.max(0, Math.min(sel, live(folder()).length - 1));
+}
+function travel(from, to) {
+  const t = from.pop();
+  if (!t) return;
+  to.push({ S: clone(S), at: [...at], sel });
+  S = t.S; at = t.at; sel = t.sel; note = false; save(); draw(true);
+}
+// a new name keeps the colours of the parts that are still in it
+const recolour = (old, text) => {
+  for (const m of old.matchAll(/\x1b[\s\S]{3}([^\x18\x1b]+)\x18?/g)) if (m[1].trim()) text = text.replace(m[1], () => m[0]);
+  return text;
+};
+
+// ---- the screens
+const big = document.createElement('canvas');
+const show = (c, s) => {
+  R.paint(big, s);
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(big, 0, 0, c.width, c.height);
+};
+let since = 0, back = false, offset = 0, last = 0;
+const topScreen = () => {
+  const f = folder(), items = live(f);
+  const s = R.top({ name: f.name, items }, sel, at.length === 1, offset);
+  if (note && cur() && D.note) return R.note(s, cur(), scroll);
+  return s;
+};
+const screens = () => { show($('top'), topScreen()); show($('bottom'), R.bottom(cur())); };
+function tick(t) {                                        // long names run sideways after two seconds, as on the console
+  const it = ready && cur(), dt = Math.min(.1, (t - last) / 1000);
+  last = t;
+  const w = it && !note ? R.width(it.name) : 0;
+  if (w >= 280 && t - since > 2000) {
+    if (!back && offset < w - 200) offset += 29 * dt;
+    else { offset -= 55 * dt; back = offset > 0; if (!back) { offset = 0; since = t; } }
+    show($('top'), topScreen());
+  }
+  requestAnimationFrame(tick);
+}
+const still = () => { since = performance.now(); offset = 0; back = false; };
+
+const say = t => { const s = $('say'); s.textContent = t; s.classList.add('show'); clearTimeout(say.t); say.t = setTimeout(() => s.classList.remove('show'), 2600); };
+function pick(i) { sel = i; note = false; scroll = 0; draw(true); }
+function key(k) {
+  const items = live(folder()), n = items.length, can = i => !items[i].fixed;
+  if (note) {
+    const max = R.note(topScreen(), cur(), 0).scrolls;
+    if (k === 'b') note = false;
+    if (k === 'up') scroll = Math.max(0, scroll - 1);
+    if (k === 'down') scroll = Math.min(max, scroll + 1);
+    return screens();
+  }
+  const go = (d, step) => {
+    if (!items.some((_, i) => can(i))) return;
+    let i = sel;
+    do i = d < 0 ? (i === 0 ? n - 1 : Math.max(0, i - step)) : (i === n - 1 ? 0 : Math.min(n - 1, i + step)); while (!can(i) && (step = 1));
+    pick(i);
+  };
+  if (k === 'up') go(-1, 1);
+  if (k === 'down') go(1, 1);
+  if (k === 'left') go(-1, 4);
+  if (k === 'right') go(1, 4);
+  if (k === 'b' && at.length > 1) { const id = at.pop(); pick(Math.max(0, live(folder()).findIndex(i => i.id === id))); }
+  if (k === 'a' && cur()) {
+    const it = cur();
+    if (it.type === 'folder') { at.push(it.id); pick(0); }
+    else if (it.type === 'check' && it.icon === D.kinds.check.icon) { it.on = it.on ? 0 : 1; screens(); }
+    else if (it.type !== 'text') say('設定画面の中身は、プレビューでは開けません');
+  }
+}
+$('keys').onclick = e => { const b = e.target.closest('[data-k]'); if (b && ready) key(b.dataset.k); };
+document.onkeydown = e => {
+  if (!ready || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? travel(future, past) : travel(past, future); }
+  if (e.target.tagName === 'BUTTON' && e.key === 'Enter') return;
+  const k = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Backspace: 'b' }[e.key];
+  if (k) { e.preventDefault(); key(k); }
+};
+const spot = (e, w) => { const r = e.target.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * w, (e.clientY - r.top) / r.height * 240]; };
+$('top').onclick = e => {
+  if (!ready) return;
+  if (note) return key('b');
+  const i = R.first(sel) + Math.floor((spot(e, 400)[1] - D.row.y) / D.row.pitch);
+  if (i < 0 || i >= live(folder()).length) return;
+  if (i === sel) key('a'); else pick(i);
+};
+$('bottom').onclick = e => {
+  if (!ready) return;
+  const [x, y] = spot(e, 320);
+  if (y > 28 && y < 58 && x > 88 && x < 118 && cur()?.note && D.note) { note = !note; scroll = 0; screens(); }
+  else say('下画面で押せるのは、説明（i）ボタンだけです');
+};
+
+// ---- what changed
+function lis(a) {                                         // the longest run already in order: the others were moved
+  const len = a.map(() => 1), prev = a.map(() => -1);
+  let best = -1;
+  a.forEach((v, i) => { for (let j = 0; j < i; j++) if (a[j] < v && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; } if (best < 0 || len[i] > len[best]) best = i; });
+  const s = new Set();
+  for (let i = best; i >= 0; i = prev[i]) s.add(i);
+  return s;
+}
+function diff() {
+  const d = { renamed: [], noted: [], moved: [], order: [], added: [], gone: [], asked: [], tags: new Map() };
+  const tag = (id, t) => d.tags.set(id, [...(d.tags.get(id) || []), t]);
+  const walk = (n, path, hidden) => {
+    const o = orig.get(n.id)?.node;
+    if (hidden) { return; }
+    if (n.gone) { if (o) { d.gone.push(n); tag(n.id, '削除'); } return; }
+    if (!o) { d.added.push({ n, path }); tag(n.id, '追加'); }
+    else {
+      if (n.name !== o.name) { d.renamed.push(n); tag(n.id, '名前'); }
+      if (n.note !== o.note) { d.noted.push(n); tag(n.id, '説明'); }
+      if (n.ask?.trim()) { d.asked.push(n); tag(n.id, '要望'); }
+    }
+    if (!n.items) return;
+    const kids = live(n), old = o ? o.items.map(i => i.id) : [];
+    const same = kids.filter(k => old.includes(k.id));
+    for (const k of kids) if (orig.has(k.id) && !old.includes(k.id)) { d.moved.push({ n: k, to: [...path, n] }); tag(k.id, '移動'); }
+    const keep = lis(same.map(k => old.indexOf(k.id)));
+    const shuffled = same.filter((_, i) => !keep.has(i));
+    shuffled.forEach(k => tag(k.id, '順番'));
+    if (o && (shuffled.length || kids.some(k => !old.includes(k.id)))) d.order.push({ n, path, kids });
+    n.items.forEach(k => walk(k, [...path, n]));
+  };
+  walk(S.tree, []);
+  d.count = d.renamed.length + d.noted.length + d.moved.length + d.order.length + d.added.length + d.gone.length + d.asked.length;
+  return d;
+}
+const q = s => '「' + plain(s) + '」';
+const pathOf = nodes => nodes.length ? nodes.map(n => plain(n.id === D.tree.id ? 'メインメニュー' : n.name)).join(' > ') : '';
+const was = n => { const o = orig.get(n.id); return o ? `「${pathOf([...o.path, o.node])}」` + (o.node.src ? `（${o.node.src.join('、')}）` : '') : `「${plain(n.name)}」（新規）`; };
+const block = s => plain(s).split('\n').map(l => '  > ' + l).join('\n');
+function prompt(d) {
+  if (!d.count && !S.free.trim()) return '';
+  const o = [], h = (t, a) => { if (a.length) o.push('', '## ' + t, ...a); };
+  o.push(`${D.repo ? D.repo + ' の ' : ''}${D.file} のメニューを、プレビューで編集した通りに直してください。`);
+  o.push(`編集元: ${D.file}${D.commit ? `（コミット ${D.commit}）` : ''}。パスは編集前のメニューの位置です。`);
+  h('名前を変える', d.renamed.map(n => `- ${was(n)} → ${q(n.name)}`));
+  h('説明文を変える', d.noted.map(n => `- ${was(n)}\n${n.note ? block(n.note) : '  （説明を消す）'}`));
+  h('別のフォルダへ移す', d.moved.map(m => `- ${was(m.n)} → フォルダ「${pathOf(m.to)}」の中`));
+  h('新しく作る（実装もお願いします）', d.added.map(({ n, path }) => `- ${KIND[n.type]}${q(n.name)}を、フォルダ「${pathOf(path)}」の中に追加` +
+    (n.note ? `\n  説明文:\n${block(n.note)}` : '') + (n.type === 'folder' ? '' : n.ask?.trim() ? `\n  動作:\n${block(n.ask)}` : '\n  動作: 名前から分かる動作。はっきりしなければ、作る前に質問してください')));
+  h('消す', d.gone.map(n => `- ${was(n)}`));
+  h('動作の修正・要望', d.asked.map(n => `- ${was(n)}\n${block(n.ask)}`));
+  h('並び順（上からこの順にする）', d.order.map(({ n, path, kids }) => `- フォルダ「${pathOf([...path, n])}」\n` + kids.map((k, i) => `  ${i + 1}. ${plain(k.name)}`).join('\n')));
+  h('全体への要望', S.free.trim() ? [S.free.trim()] : []);
+  o.push('', '## 守ること', '- 上に書いていない項目の名前・順番・動作は変えない。');
+  if ([...d.renamed, ...d.order.flatMap(x => x.kids)].some(n => /\([^)]*\)$/.test(plain(n.name)))) o.push('- 名前の最後の「(×2.0)」のような部分は、実行中の設定値かもしれません。ソースを確認し、値の表示は残す。');
+  o.push('- セーブされる設定やお気に入りが名前や順番に依存していないか確認する。');
+  o.push(`- ビルドしたら、もう一度プレビューを作って見せる${D.tool ? `（作り方: ${D.tool}）` : ''}。`);
+  return o.join('\n');
+}
+
+// ---- the editor
+function draw(all) {
+  if (all) still();
+  const d = diff(), f = folder(), items = f.items, now = cur();
+  screens();
+  $('crumb').innerHTML = at.map((id, i) => `<button data-i="${i}"${i === at.length - 1 ? ' aria-current="page"' : ''}>${esc(i ? plain(find(id).n.name) : 'メインメニュー')}</button>`).join('<span>›</span>');
+  const word = $('find').value.trim().toLowerCase();
+  let hits = [];
+  if (word) (function walk(n, path) { for (const k of n.items || []) { if (k.gone) continue; if ((plain(k.name) + k.note).toLowerCase().includes(word)) hits.push([k, path]); walk(k, [...path, k.id]); } })(S.tree, [D.tree.id]);
+  const li = (n, extra, hit) => `<li data-id="${n.id}" class="${n === now && !hit ? 'sel ' : ''}${n.gone ? 'gone' : ''}">` +
+    (hit || n.gone ? '<span style="width:12px"></span>' : '<button class="grip" aria-label="ドラッグで並べ替え"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3h14v2H1zm0 4h14v2H1zm0 4h14v2H1z"/></svg></button>') +
+    `<button class="n">${esc(plain(n.name) || '（名前なし）')}${extra}${(d.tags.get(n.id) || []).map(t => `<span class="tag">${t}</span>`).join('')}</button><span class="kind">${KIND[n.type]}</span></li>`;
+  $('list').innerHTML = word ? hits.slice(0, 100).map(([n, p]) => li(n, `<br><small>${esc(p.map((id, i) => i ? plain(find(id).n.name) : 'メインメニュー').join(' › '))}</small>`, p)).join('') || '<li style="padding:12px">見つかりません</li>'
+    : items.map(n => li(n, '')).join('') || '<li style="padding:12px">このフォルダは空です</li>';
+  $('list').hits = word ? new Map(hits.map(([n, p]) => [n.id, p])) : null;
+  $('undo').disabled = !past.length; $('redo').disabled = !future.length;
+  const t = prompt(d);
+  $('out').value = t || 'まだ変更はありません。名前を変えたり並べ替えたりすると、ここに指示文ができます。';
+  $('out').rows = 10; $('copy').disabled = !t;
+  if (all) form();
+  warn();
+}
+function form() {
+  const n = cur(), root = folder();
+  const title = at.length === 1 ? `<label for="title">メニューのタイトル<input id="title" value="${esc(plain(root.name))}"></label>` : '';
+  if (!n) { $('edit').innerHTML = `<h2>項目がありません</h2>${title}`; return; }
+  const isNew = !orig.has(n.id), folders = [];
+  (function walk(k, depth) { if (k === n || k.gone) return; folders.push([k, depth]); (k.items || []).filter(i => i.items).forEach(i => walk(i, depth + 1)); })(S.tree, 0);
+  $('edit').innerHTML = `<div class="row"><h2>選んでいる項目</h2><span class="push row"><button id="mup">上へ</button><button id="mdown">下へ</button></span></div>
+  <label for="name">名前<input id="name" value="${esc(plain(n.name))}"></label><p id="warn"></p>
+  ${isNew && !n.items ? `<label for="type">種類<select id="type">${['check', 'gear', 'text'].map(t => `<option value="${t}"${t === n.type ? ' selected' : ''}>${{ check: 'チェック（ON/OFF）', gear: '歯車（押すと実行・設定）', text: '文字だけ' }[t]}</option>`).join('')}</select></label>` : ''}
+  <label for="to">入れるフォルダ<select id="to">${folders.map(([k, depth]) => `<option value="${k.id}"${k === root ? ' selected' : ''}>${'　'.repeat(depth)}${esc(depth ? plain(k.name) : 'メインメニュー')}</option>`).join('')}</select></label>
+  <label for="note">説明文（iボタンで出る文）<textarea id="note" rows="3">${esc(plain(n.note))}</textarea></label>
+  ${n.items ? '' : `<label for="ask">${isNew ? 'どんなコードか（Claudeへの依頼）' : '動作の修正・要望（Claudeへ）'}<textarea id="ask" rows="3" placeholder="${isNew ? '例: ONの間、所持金を99999999にする' : '例: OFFにしても戻らないので直して'}">${esc(n.ask || '')}</textarea></label>`}
+  <div class="row"><button id="del">${isNew ? '追加をやめる' : 'この項目を消す'}</button>${isNew ? '' : '<button id="back">この項目の編集を戻す</button>'}</div>${title}`;
+}
+function warn() {
+  const n = cur(), w = $('warn');
+  if (!n || !w) return;
+  const out = [], bad = [...new Set([...plain(n.name + n.note)].filter(c => c !== '\n' && !R.has(c)))];
+  if (D.row.x + R.width(n.name) > D.row.limit) out.push('長いので右端で切れます（選んでいる間は横に流れます）。');
+  if (bad.length) out.push(`このフォントに無い文字です: ${bad.join(' ')}。3DSでも表示できない可能性があります。`);
+  w.textContent = out.join(' ');
+}
+$('edit').oninput = e => {
+  const n = cur(), v = e.target.value, i = e.target.id;
+  if (i === 'title') change(() => { const o = orig.get(S.tree.id).node.name; S.tree.name = v === plain(o) ? o : v; }, 'title');
+  if (i === 'name') change(() => { const o = orig.get(n.id)?.node.name; n.name = o !== undefined && v === plain(o) ? o : recolour(o || '', v); }, 'name' + n.id);
+  if (i === 'note') { change(() => { const o = orig.get(n.id)?.node.note; n.note = o !== undefined && v === plain(o) ? o : v; }, 'note' + n.id); note = !!v && !!D.note; scroll = 0; }
+  if (i === 'ask') change(() => { n.ask = v; }, 'ask' + n.id);
+  if (['title', 'name', 'note', 'ask'].includes(i)) { still(); draw(); }
+};
+$('edit').onfocusout = e => { if (e.target.id === 'note' && note) { note = false; screens(); } };
+$('edit').onchange = e => {
+  const n = cur(), v = e.target.value;
+  if (e.target.id === 'type') { change(() => { n.type = v; Object.assign(n, D.kinds[v]); }); draw(true); }
+  if (e.target.id === 'to') {
+    change(() => { const f = folder(); f.items.splice(f.items.indexOf(n), 1); find(+v).n.items.push(n); });
+    say(`${q(n.name)}を移しました`); open(n.id);
+  }
+};
+function open(id) {                                       // show an item in its folder
+  const path = [];
+  (function walk(n, p) { if (n.id === id) { path.push(...p); return true; } return (n.items || []).some(k => walk(k, [...p, n.id])); })(S.tree, []);
+  if (path.length) { at = path; pick(Math.max(0, live(folder()).findIndex(i => i.id === id))); }
+}
+function move(n, to) {                                    // to: index among the visible items
+  change(() => {
+    const f = folder(), rest = live(f).filter(i => i !== n), before = rest[to];
+    f.items.splice(f.items.indexOf(n), 1);
+    f.items.splice(before ? f.items.indexOf(before) : f.items.length, 0, n);
+    sel = to;
+  });
+  draw(true);
+}
+$('edit').onclick = e => {
+  const n = cur(), i = e.target.id;
+  if (i === 'mup' && sel > 0) { move(n, sel - 1); $('mup').focus(); }
+  if (i === 'mdown' && sel < live(folder()).length - 1) { move(n, sel + 1); $('mdown').focus(); }
+  if (i === 'del') { change(() => { const f = folder(); if (orig.has(n.id)) n.gone = 1; else f.items.splice(f.items.indexOf(n), 1); }); draw(true); say(`${q(n.name)}を消しました。「元に戻す」で戻せます`); }
+  if (i === 'back') { change(() => { const o = orig.get(n.id).node; n.name = o.name; n.note = o.note; delete n.ask; }); draw(true); }
+};
+$('list').onclick = e => {
+  const l = e.target.closest('li[data-id]');
+  if (!l || e.target.closest('.grip')) return;
+  const id = +l.dataset.id, n = find(id).n;
+  if (n.gone) { change(() => { delete n.gone; }); open(id); return say(`${q(n.name)}を戻しました`); }
+  if ($('list').hits) { $('find').value = ''; return open(id); }
+  if (n === cur() && n.items) { at.push(id); return pick(0); }
+  open(id);
+};
+$('list').onpointerdown = e => {
+  const g = e.target.closest('.grip');
+  if (!g) return;
+  e.preventDefault();
+  const l = g.closest('li'), n = find(+l.dataset.id).n, ol = $('list');
+  l.classList.add('drag');
+  g.setPointerCapture(e.pointerId);
+  g.onpointermove = m => {
+    const all = [...ol.children].filter(x => x !== l && !x.classList.contains('gone'));
+    const next = all.find(x => { const r = x.getBoundingClientRect(); return m.clientY < r.top + r.height / 2; });
+    if (l.nextElementSibling !== (next || null)) ol.insertBefore(l, next || null);
+  };
+  g.onpointerup = g.onpointercancel = () => {
+    g.onpointermove = g.onpointerup = g.onpointercancel = null;
+    const to = [...ol.children].filter(x => !x.classList.contains('gone')).indexOf(l);
+    if (to !== live(folder()).indexOf(n)) move(n, to); else open(n.id);
+  };
+};
+$('crumb').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = at[+b.dataset.i + 1]; at = at.slice(0, +b.dataset.i + 1); pick(Math.max(0, live(folder()).findIndex(i => i.id === id))); };
+$('find').oninput = () => draw();
+const add = type => () => {
+  change(() => {
+    const n = { id: S.next++, type, name: type === 'folder' ? '新しいフォルダ' : '新しいコード', note: '', sep: 0, ...D.kinds[type] };
+    if (type === 'folder') n.items = [];
+    const f = folder(), c = cur();
+    f.items.splice(c ? f.items.indexOf(c) + 1 : f.items.length, 0, n);
+    sel = live(f).indexOf(n);
+  });
+  $('find').value = '';
+  draw(true);
+  $('name').focus(); $('name').select();
+};
+$('addc').onclick = add('check'); $('addf').onclick = add('folder');
+$('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past);
+$('free').oninput = e => { change(() => { S.free = e.target.value; }, 'free'); draw(); };
+$('reset').onclick = () => { change(() => { S = { tree: clone(D.tree), free: '', next: 1e6 }; at = [D.tree.id]; sel = 0; }); $('free').value = ''; draw(true); say('全部消しました。「元に戻す」で戻せます'); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('out').value); say('コピーしました。Claudeに貼り付けてください'); }
+  catch { $('out').focus(); $('out').select(); say('選択しました。長押しなどでコピーしてください'); }
+};
+
+async function start(hot) {
+  await R.load();
+  try { const s = hot?.S || JSON.parse(localStorage.getItem(KEY)); if (s?.tree) S = s; } catch {}
+  if (hot?.at) { at = hot.at; sel = hot.sel; }
+  $('file').textContent = D.file;
+  $('about').textContent = [D.repo, D.commit && 'コミット ' + D.commit, `全${orig.size - 1}項目`].filter(Boolean).join('・');
+  $('truth').textContent = '枠・背景・アイコン・文字の位置は、3gxを実際に動かして描かせた画面から取っています。' +
+    (D.checked ? `編集後の表示も含めて${D.checked.screens}画面を本物の描画と比べ、${D.checked.same}画面が1ピクセルも違わず一致しました。` : '') +
+    (D.ownFont ? '' : '文字の形は3DS本体のものではなく代わりのフォントなので、実機とは少し違います。') + '日時・電池・背景のゲーム画面は仮のものです。';
+  $('free').value = S.free;
+  ready = true;
+  draw(true);
+  requestAnimationFrame(tick);
+}
+const h = window.claude?.hot;
+h?.snapshot?.(() => ({ S, at, sel }));
+h?.ready ? h.ready(start) : start(h?.data ?? {});
+}</script></body></html>

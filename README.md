@@ -116,6 +116,7 @@ D2000000 00000000
 ## tools
 | ファイル | 内容 |
 |---|---|
+| `preview/` | ビルドした 3gx のメニューを、3DS なしで見て編集する HTML を作る。ほかのリポジトリの 3gx にも使える([使い方](tools/preview/README.md)) |
 | `patch_yota.py` | 元の v2.7.0 の 3gx に変更を加えて、`Mana.3gx` を作る |
 | `publish.py` | 新しい版を作って `dist/` に置く。プッシュすると配信される |
 | `flick/` | フリック入力・メニューの並べ替え・ARコードの取り込みの C コード。直したら `build.sh` で `flick.bin` を作り直す(clang・lld・llvm が必要) |
