@@ -13,12 +13,14 @@
 どの 3DS ゲームでも使えます。やり方は [.claude/skills/re/SKILL.md](.claude/skills/re/SKILL.md) の 1 枚だけです。
 
 ```
-材料を 3ds-workspace に置く → 「<ゲーム名> の〇〇を作って」と頼む → 3DS で試す → 結果を伝える
+材料を 3ds-workspace に置く → 「<ゲーム名> の〇〇を作って」と頼む
+   → AR コードが届く → 3DS で「GitHubからARコードを取り込む」→「テスト中」を ON → 結果を伝える
 ```
 
 | 場所 | 内容 |
 |---|---|
-| `tools/re/` | 準備・解析・デコンパイル・ビルド・実行エンジン |
+| `tools/re/` | 準備・解析・デコンパイル・AR コード（`ar.py`）・ビルド・実行エンジン |
+| `cheats/` | 3DS に配信する AR コード。`src/` はアセンブラのソース |
 | `games/<タイトル ID>/` | ゲームごとの決まり（`game.json`）と、実機で通った場所、通らなかった場所の記録（`labels.csv`） |
 | `tools/re/wheels/` | [unicorn](https://github.com/unicorn-engine/unicorn) 2.1.4（GPL-2.0）と [capstone](https://github.com/capstone-engine/capstone) 5.0.9（BSD）。PyPI の配布物のまま |
 | `tools/preview/` | メニューのプレビュー（アーティファクト）を作る |
@@ -29,7 +31,7 @@
 今のコードはバックアップされ、ファイルごと入れ替わります(追加ではありません)。
 
 - ファイル名は 16 桁の大文字の 16 進数です。例: `cheats/0004000000055D00.txt`
-- UTF-8、256KB まで
+- UTF-8、256KB まで。`tools/re/ar.py` が作り、確かめて、配信します
 - プッシュから 1 分ほどで届きます
 
 ```

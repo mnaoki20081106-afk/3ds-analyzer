@@ -1,6 +1,6 @@
 @ Snack World: camera-relative move and moon jump. Hooks: player input, camera yaw store, the two camera input functions
 .syntax unified
-@ build: tools/ar/routine.py THIS 792200 8B8E04 6380F4=EB02EDB2:move:bl 650314=EDC68AC7:cam 6536D0=E92D41F0:camin1 656EF0=E92D4070:camin2 key:8000=8B8E08:2 key:4000=8B8E0C:2
+@ 前の作り方の記録。今は tools/re/ar.py asm 名前 THIS 6380F4=move:bl 650314=cam 6536D0=camin1 656EF0=camin2 key:8000=8B8E08:2 key:4000=8B8E0C:2
 .arm
 .fpu vfpv2
 .global _start

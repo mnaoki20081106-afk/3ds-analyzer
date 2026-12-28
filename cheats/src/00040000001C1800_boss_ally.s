@@ -1,6 +1,6 @@
 @ Snack World: a boss called as a snack fights like the boss
 @
-@ build: tools/ar/routine.py THIS 792B60 8B8E20 498D5C=EB054D0D:model:bl 498E54=EBFE49F9:setup:bl 4991D4=0A00001C:party 506964=E5D00004:slots 5047E0=E5D12004:seal 5048A8=E5900004:usable 5B78CC=E5D70004:dodge 5E016C=E5D20004:script 5B634C=E5D51004:wait 5B6AFC=E5D50004:cancel 4E6B0C=E5D40004:start 5B6DB8=E5940004:pause
+@ build (old cave and counter): tools/re/ar.py asm NAME THIS 792B60 8B8E20 498D5C=EB054D0D:model:bl 498E54=EBFE49F9:setup:bl 4991D4=0A00001C:party 506964=E5D00004:slots 5047E0=E5D12004:seal 5048A8=E5900004:usable 5B78CC=E5D70004:dodge 5E016C=E5D20004:script 5B634C=E5D51004:wait 5B6AFC=E5D50004:cancel 4E6B0C=E5D40004:start 5B6DB8=E5940004:pause
 @
 @ Snacks play their motions from the shared action file, which has none of the boss
 @ techniques. A boss snack gets its own action file and the player enemies use

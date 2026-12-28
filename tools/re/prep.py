@@ -17,10 +17,10 @@ if up or base:
     norm=lambda t:t[:7]+'0'+t[8:]                        # 0004000E… は更新データ。本体の ID にそろえる
     if tid and norm(t)!=norm(tid):sys.exit('タイトルIDが違う: 材料は %s、指定は %s'%(t,tid))
     open(p('dec.bin'),'wb').write(c)
-    seg=dict(id=norm(t),source='更新データ' if up else '本体',version=ver,text=[s[0][0],s[0][0]+s[0][2]],rodata=[s[1][0],s[1][0]+s[1][2]],data=[s[2][0],s[2][0]+s[2][2]],end=s[2][0]+s[2][1]*0x1000+bss)
+    seg=dict(id=norm(t),source='更新データ' if up else '本体',version=ver,text=[s[0][0],s[0][0]+s[0][2]],rodata=[s[1][0],s[1][0]+s[1][2]],data=[s[2][0],s[2][0]+s[2][2]],end=s[2][0]+s[2][2]+bss)
     json.dump(seg,open(p('seg.json'),'w'))
     ph=b'';off=0;H=0x1000                                 # Ghidra 用の ELF（.text rx / .rodata r / .data+.bss rw）
-    for i,((a,q,_),f) in enumerate(zip(s,(5,4,6))):ph+=struct.pack('<8I',1,H+off,a,a,q*0x1000,q*0x1000+(bss if i==2 else 0),f,0x1000);off+=q*0x1000
+    for i,((a,q,u),f) in enumerate(zip(s,(5,4,6))):ph+=struct.pack('<8I',1,H+off,a,a,q*0x1000,(max(u+bss,q*0x1000) if i==2 else q*0x1000),f,0x1000);off+=q*0x1000
     open(p('code.elf'),'wb').write((b'\x7fELF\1\1\1'+bytes(9)+struct.pack('<HHIIIIIHHHHHH',2,40,1,s[0][0],52,0,0x5000000,52,32,3,0,0,0)+ph).ljust(H,b'\0')+c)
 for z in glob.glob(p('all.c.*')):                         # デコンパイル
     if has('all.c'):break
