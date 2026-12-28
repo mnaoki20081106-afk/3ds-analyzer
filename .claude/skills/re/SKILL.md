@@ -14,7 +14,7 @@ A = このリポジトリ。ゲームごとの物は `A/games/<タイトルID>/`
 |---|---|---|
 | `code.bin` `extheader.bin` | ゲーム本体。**必須** | 始められない |
 | `exdeta.code.bin` `exdeta.extheader.bin` | 更新データ。入れて遊んでいるなら**必須** | 番地が全部ずれて、何も変わらない物ができる。入れているかも一緒に聞く |
-| `all.c.xz` | Ghidra のデコンパイル | 頼まなくてよい。`decomp.sh` を裏で動かして作る。待つ間も `path` `dis` `xref` は使える |
+| `all.c.xz` | Ghidra のデコンパイル | 頼まなくてよい。`decomp.sh` を裏で動かして作る（7MB のコードで約 6 分）。待つ間も `path` `dis` `xref` は使える |
 | `romfs.bin` か `*.fa` | ゲームのデータ | 表・文字・画像を触る時だけ頼む |
 
 置き場所: 3ds-workspace の Release（タグ = 本体のタイトルID `00040000…`。`0004000E…` は使わない）。ブラウザなら Releases → Draft a new release → タグを入れてファイルを付けて公開。

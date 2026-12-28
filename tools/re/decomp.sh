@@ -1,5 +1,5 @@
 #!/bin/bash
-# デコンパイルを作る: bash tools/re/decomp.sh [タイトルID]     長いので裏で動かす。終わるまでは dis と path で進める
+# デコンパイルを作る: bash tools/re/decomp.sh [タイトルID]     7MB のコードで約 6 分。裏で動かす。終わるまでは dis と path で進める
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd); D=${RE_HOME:-$HOME/re}; G=$(realpath "$D/${1:-current}")
 export PATH=$PATH:/nix/var/nix/profiles/default/bin; N=/nix/store/9qkjmr77xzjb2sd2l1inij0b3k2y5ia8-ghidra-12.2
