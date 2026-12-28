@@ -15,7 +15,7 @@ from emu import Emu,GAME,SEG,BASE
 from unicorn import UcError
 from unicorn.arm_const import *
 REPO='mnaoki20081106-afk/3ds-analyzer';REL='cheats/%s.txt'%SEG['id'];PATH=ROOT+'/'+REL
-TEST,BACK='テスト中','を元に戻す';END='D2000000 00000000';WAIT=60;FILL=0x10202204
+TEST,BACK='テスト中','を元に戻す';END='D2000000 00000000';WAIT=60;FILL=0x90202204   # 上画面の塗りつぶし。物理番地 0x10202204 | 1<<31（CTRPF と同じ）。頭のビットが無いと実機で落ちる
 L=lambda a,b:'%08X %08X'%(a&0xffffffff,b&0xffffffff)
 orig=lambda a:struct.unpack_from('<I',GAME,a-BASE)[0]
 HEX=re.compile(r'[0-9A-Fa-f]{8} [0-9A-Fa-f]{8}$')
@@ -180,7 +180,7 @@ def asm(es,src,hooks,keys=(),extra=()):
         hs.append((a,orig(a),(0xEB000000 if k else 0xEA000000)|(sy[s]-a-8>>2&0xffffff)))
     st=int(hashlib.sha256(struct.pack('<%dI'%len(code),*code)).hexdigest()[:7],16)|0xf0000000   # 先頭の印 = 今の版が書けたか
     g=[L(0x50000000|a,o) for a,o,_ in hs]
-    on=g+[L(0x60000000|cave,st)]+[L(cave+4+4*i,w) for i,w in enumerate(code)]+[L(cnt,0),L(cave,st),END]
+    on=g+[L(0x60000000|cave,st)]+[L(x,0) for x in extra]+[L(cave+4+4*i,w) for i,w in enumerate(code)]+[L(cnt,0),L(cave,st),END]
     on+=g+[L(0x50000000|cave,st),L(0xD9000000,cnt),L(0xD4000000,1),L(0xD6000000,cnt),END]        # 約 1 秒待つ（キャッシュ）
     on+=g+[L(0x50000000|cave,st),L(0x40000000|cnt,WAIT)]+[L(a,v) for a,_,v in hs]+[END]
     for m,a,v in keys:on+=[L(0x50000000|h,x) for h,_,x in hs]+[L(0xDD000000,m),L(a,v),END]
