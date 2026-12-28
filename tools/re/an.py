@@ -7,6 +7,7 @@
   an.py dis 42c580 [行数|終わりの番地] [t]   t = Thumb
   an.py xref 5d4804          呼び出し元、参照
   an.py field d14 [r]        構造体の +0xd14 に書く命令を関数ごとに（r = 読む命令）。書いた値が戻される時に使う
+  an.py find 宝箱            関数の名前（names.csv = 静的解析のメモとゲーム内の名前。実機の証拠ではない）、文字列
   an.py find ac212687 | find "文字列"
   an.py label 42c580 通る|通らない|効果なし|未確認 名前 [メモ]   分かった事を 1 行残す
 """
@@ -57,6 +58,8 @@ F,K,C,THUMB=index();L=labels()
 GJ=os.path.join(os.path.dirname(LAB),'game.json');GAME=json.load(open(GJ,encoding='utf-8')) if os.path.exists(GJ) else {}
 if L and GAME.get('version') not in(None,SEG['version']):   # 記録の番地は、その版だけの物
     print('注意: 記録は版 %s の番地。今のコードは版 %s なので使わない'%(GAME['version'],SEG['version']),file=sys.stderr);L={}
+NP=LAB[:-10]+'names.csv';NM={int(r[0],16):r[1] for r in csv.reader(open(NP,encoding='utf-8')) if r[0]!='addr'} if os.path.exists(NP) and not(GAME.get('version') not in(None,SEG['version'])) else {}
+def name(a):return ' 「%s」'%NM[a] if a in NM else ''
 def own(a):
     i=bisect.bisect_right(K,a)-1;return K[i] if i>=0 else a
 def words(v):
@@ -64,7 +67,7 @@ def words(v):
     while (i:=code.find(b,i+1))>=0:
         if i%4==0:o.append(B+i)
     return o
-def tag(a):return ''.join('  [%s] %s %s'%(r[1],r[0],r[2]) for r in L.get(a,[]))
+def tag(a):return name(a)+''.join('  [%s] %s %s'%(r[1],r[0],r[2]) for r in L.get(a,[]))
 def near(f):  # 関数の中の記録
     e=K[bisect.bisect_right(K,f)] if bisect.bisect_right(K,f)<len(K) else f+4
     return ''.join('\n%s    %x%s'%('',a,tag(a)) for a in sorted(L) if f<=a<e)
@@ -147,11 +150,18 @@ def one(v):
         n,s,e=F[f]
         with open(D+'/'+n,'rb') as h:h.seek(s);t=h.read(e-s).decode()
         if 'raw' not in r:t=thin(t)
-        print(re.sub(r'(?:FUN_00|F_)([0-9a-f]{6})\b',lambda m:m[0]+(' /*%s*/'%tag(int(m[1],16)).strip() if int(m[1],16) in L else ''),t))
+        seen=set()
+        def nm(m):                                        # 名前と実機の記録は、最初に出た所だけに付ける
+            a=int(m[1],16)
+            if a in seen or not tag(a):return m[0]
+            seen.add(a);return m[0]+'/*%s*/'%tag(a).strip()
+        print(re.sub(r'(?:FUN_00|F_)([0-9a-f]{6})\b',nm,t))
     elif c=='field':field(a,'r' in r)
     elif c=='xref':print('呼ぶ:',' '.join('%x(%x)'%(own(x),x) for x in C.get(a,[])),'\n参照:',' '.join('%x'%x for x in words(a)))
     elif c=='find':
         if a is not None and len(v)>=5:print('値:',' '.join('%x'%x for x in words(a)))
+        for x in NM:
+            if v.lower() in NM[x].lower():print('名前: %x%s'%(x,tag(x)))
         for e in('utf-8','utf-16le'):
             for m in list(re.finditer(re.escape(v.encode(e)),code))[:20]:print(e,'%x'%(B+m.start()))
     elif c=='starts':                                     # decomp.sh が使う
