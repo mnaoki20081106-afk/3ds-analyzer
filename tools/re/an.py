@@ -5,6 +5,7 @@
   an.py func 42c580          その番地を含む関数の C
   an.py dis 42c580 [行数|終わりの番地] [t]   t = Thumb
   an.py xref 5d4804          呼び出し元、参照
+  an.py field d14 [r]        構造体の +0xd14 に書く命令を関数ごとに（r = 読む命令）。書いた値が戻される時に使う
   an.py find ac212687 | find "文字列"
   an.py label 42c580 通る|通らない|効果なし|未確認 名前 [メモ]   分かった事を 1 行残す
 """
@@ -76,6 +77,21 @@ def path(a,depth):
             at=[c for c in cs if own(c)==g];print('  '*d+'← %x（%s）%s%s'%(g,' '.join('%x'%c for c in at[:3]),''.join(map(tag,at)),near(g)))
             if g not in seen and d<depth:seen.add(g);up(g,d+1)
     up(f,1)
+def field(n,rd=False):
+    G={};k=0
+    for i,v in enumerate(struct.unpack('<%dI'%((TEXT-B)//4),code[:(TEXT-B)//4*4])):
+        if v>>28==15 or v>>16&15 in(13,15) or v>>25&7 not in(0,2,6) or not v&1<<24:continue
+        c=v>>25&7;up=v>>23&1
+        if c==2:o=v&0xfff;L_=v>>20&1                                      # ldr str ldrb strb
+        elif c==0:
+            if v&0x90!=0x90 or not v&0x60 or not v&1<<22:continue
+            o=v>>4&0xf0|v&15;L_=0 if v&0x60==0x60 and not v>>20&1 else 0 if v&0x60==0x20 and not v>>20&1 else 1   # ldrh strh ldrd strd
+        else:
+            if v>>9&7!=5 or v&1<<21:continue
+            o=(v&255)*4;L_=v>>20&1                                        # vldr vstr
+        if up and o==n and L_==rd:G.setdefault(own(B+i*4),[]).append(B+i*4);k+=1
+    print('+%#x に%s命令 %d 個、関数 %d 個。別の構造体の物も混ざる（基準のレジスタが何かは dis で見る）。stm・memcpy・足し算した番地からの物は出ない'%(n,'読む' if rd else '書く',k,len(G)))
+    for f,a in sorted(G.items(),key=lambda x:(not any(f_ in L for f_ in x[1]) and x[0] not in L,x[0]))[:60]:print('%x: %s%s%s'%(f,' '.join('%x'%x for x in a[:6]),tag(f),''.join(map(tag,a))))
 def info():
     n=sum(1 for v in F.values() if v);print('%s %s 版%d  .text %x-%x .rodata %x- .data %x- 終わり %x'%(SEG['id'],SEG['source'],SEG['version'],B,TEXT,SEG['rodata'][0],SEG['data'][0],SEG['end']))
     print('関数 %d（C あり %d）  記録 %d 件'%(len(F),n,sum(map(len,L.values()))))
@@ -91,6 +107,7 @@ def main():
         if not F.get(f):print('この関数の C はまだ無い（decomp.sh で作る）。逆アセンブルを出す');i=bisect.bisect_right(K,f);return dis(f,min(K[i],f+0x300) if i<len(K) else f+0x100)
         n,s,e=F[f]
         with open(D+'/'+n,'rb') as h:h.seek(s);print(re.sub(r'FUN_([0-9a-f]{8})',lambda m:m[0]+(' /*%s*/'%tag(int(m[1],16)).strip() if int(m[1],16) in L else ''),h.read(e-s).decode()))
+    elif c=='field':field(a,'r' in r)
     elif c=='xref':print('呼ぶ:',' '.join('%x(%x)'%(own(x),x) for x in C.get(a,[])),'\n参照:',' '.join('%x'%x for x in words(a)))
     elif c=='find':
         if a is not None and len(v)>=5:print('値:',' '.join('%x'%x for x in words(a)))
