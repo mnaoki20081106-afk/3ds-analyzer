@@ -1,10 +1,10 @@
 /* Snack World: town dungeon (same steps as Snackworld.3gx v1.0.153), without any fix.
    Shows on the top screen which path makes the player and an enemy share a character:
    green = the player's character deleted, red = its body freed, blue = its body replaced, white = shared with an enemy
-   L+R+X in town starts it. All hooks do nothing extra while it is not running.
+   START in town starts it. All hooks do nothing extra while it is not running.
    build: tools/re/ar.py asm NAME THIS 63FBBC=field:bl 64026C=leave:bl 64096C=enter:bl 4E1BE8=battle:bl 4980E8=notable
      64B704=noevent:bl 64BBC0=noevent:bl 54CE18=noevent:bl 54CCC8=notitle:bl 54CDD0=nowait
-     65CE64=chara 685168=body 426F9C=steal key:700=8B8520:1 */
+     65CE64=chara 685168=body 426F9C=steal key:8=8B8520:1 */
 typedef unsigned u32; typedef unsigned short u16; typedef unsigned char u8;
 #define W(a) (*(u32 *)(a))
 #define H(a) (*(u16 *)(a))
