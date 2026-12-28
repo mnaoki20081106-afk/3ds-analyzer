@@ -7,4 +7,4 @@ public class Dump extends GhidraScript{public void run()throws Exception{
  cb.setTimeout(40);
  List<Function> l=new ArrayList<>();for(Function f:currentProgram.getFunctionManager().getFunctions(true))l.add(f);
  ParallelDecompiler.decompileFunctions(cb,l,monitor);cb.dispose();
- try(PrintWriter w=new PrintWriter(out,"UTF-8")){for(String s:m.values())w.println(s);}println("DUMPED "+m.size());}}
+ try(PrintWriter w=new PrintWriter(out,"UTF-8")){w.println("// starts 済み");for(String s:m.values())w.println(s);}println("DUMPED "+m.size());}}

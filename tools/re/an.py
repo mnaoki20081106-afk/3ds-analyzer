@@ -23,6 +23,17 @@ def labels():
     for r in csv.reader(open(LAB,encoding='utf-8')):
         if r and r[0]!='addr':o.setdefault(int(r[0],16),[]).append(r[1:])
     return o
+def starts(ws,BLT):
+    """関数の始まり。BL の先、表が指す所、戻る命令の直後の push。Ghidra は表からしか呼ばれない関数（毎フレームの処理など）を見落とす"""
+    n=len(ws);o=set()
+    end=lambda i:i>0 and((v:=ws[i-1])&0x0fffffff==0x012fff1e or v&0xffff8000==0xe8bd8000 or v>>24==0xea or B<=v<SEG['end'] or v&0xfffff000==0xe49df000)
+    push=lambda i:ws[i]&0xffff4000==0xe92d4000
+    for t in BLT:
+        if t%4==0 and(push((t-B)//4) or end((t-B)//4)):o.add(t)
+    for i,v in enumerate(struct.unpack('<%dI'%(len(code)//4),code[:len(code)//4*4])):
+        if B<v<TEXT and v%4==0 and(push(j:=(v-B)//4) or i>=n and end(j) and ws[j]>>28==14):o.add(v)
+        if i<n and push(i) and end(i):o.add(B+i*4)
+    return o
 def index():
     p=D+'/index.pkl';F={};C={};T=set()
     if os.path.exists(p):return pickle.load(open(p,'rb'))
@@ -38,11 +49,9 @@ def index():
             if B<=t<TEXT:
                 C.setdefault(t,[]).append(B+i*4)
                 if v>>24&1:BLT.add(t);T|={t} if x else set()
-    if not n:                                             # C が無い時: BL の先と、ポインタが指す push で関数を見分ける
-        push=lambda t:B<=t<TEXT and t%4==0 and w(t)&0xffff4000==0xe92d4000
-        for t in BLT:F[t]=None
-        for i,v in enumerate(struct.unpack('<%dI'%(len(code)//4),code[:len(code)//4*4])):
-            if push(v) or i<len(ws) and push(B+i*4) and (ws[i-1]&0x0fffffff==0x012fff1e or ws[i-1]&0x0fff8000==0x08bd8000):F.setdefault(v if push(v) else B+i*4,None)
+    full=os.path.exists(D+'/all.c') and open(D+'/all.c','rb').read(10)==b'// starts '
+    if not full:                                          # C に無い関数。入れないと、隣の無関係な関数として扱ってしまう
+        for t in starts(ws,BLT):F.setdefault(t,None)
     x=(F,sorted(F),C,T);pickle.dump(x,open(p,'wb'));return x
 F,K,C,THUMB=index();L=labels()
 GJ=os.path.join(os.path.dirname(LAB),'game.json');GAME=json.load(open(GJ,encoding='utf-8')) if os.path.exists(GJ) else {}
@@ -126,6 +135,9 @@ def one(v):
         if a is not None and len(v)>=5:print('値:',' '.join('%x'%x for x in words(a)))
         for e in('utf-8','utf-16le'):
             for m in list(re.finditer(re.escape(v.encode(e)),code))[:20]:print(e,'%x'%(B+m.start()))
+    elif c=='starts':                                     # decomp.sh が使う
+        ws=struct.unpack('<%dI'%((TEXT-B)//4),code[:(TEXT-B)//4*4]);bl={t for t,x in C.items() if any(w(y)>>24==0xeb for y in x)}
+        open(v,'w').write(''.join('%x\n'%x for x in sorted(starts(ws,bl)) if x not in THUMB))
     elif c=='label':
         if len(r)<2 or r[0] not in ST:sys.exit(__doc__)
         csv.writer(open(LAB,'a',encoding='utf-8',newline=''),lineterminator='\n').writerow(['%06x'%a,r[1],r[0],' '.join(r[2:])])
