@@ -17,7 +17,7 @@ from unicorn.arm_const import *
 REPO='mnaoki20081106-afk/3ds-analyzer';REL='cheats/%s.txt'%SEG['id'];PATH=ROOT+'/'+REL
 TEST,BACK='テスト中','を元に戻す';END='D2000000 00000000';WAIT=60;FILL=0x90202204   # 上画面の塗りつぶし。物理番地 0x10202204 | 1<<31（CTRPF と同じ）。頭のビットが無いと実機で落ちる
 L=lambda a,b:'%08X %08X'%(a&0xffffffff,b&0xffffffff)
-orig=lambda a:struct.unpack_from('<I',GAME,a-BASE)[0]
+orig=lambda a:struct.unpack_from('<I',GAME,a-BASE)[0] if BASE<=a<=BASE+len(GAME)-4 else sys.exit('× %x はゲームのコードの外'%a)
 HEX=re.compile(r'[0-9A-Fa-f]{8} [0-9A-Fa-f]{8}$')
 def die(m):sys.exit('× '+m)
 # ---- ファイル: [フォルダ, 名前, 説明, 行] の並び
@@ -95,6 +95,7 @@ class AR:
                 while j<len(c) and k:
                     if c[j][0]==0xd2 and not c[j][2]:break
                     k+=(0xc0<=c[j][0]<=0xc2)-(c[j][0]==0xd1);j+=1
+                if k and j==len(c):break                  # 終わりの行が無いくり返しは動かない
                 body=c[i:j-(k==0)];r=b if t==0xc0 else s.D[t-0xc1]
                 if r>1<<20:die('くり返しが多すぎる: %d 回'%r)
                 for _ in range(r):
@@ -117,7 +118,7 @@ class AR:
             elif t==0xde:wait=True;n+=1
             elif t==0xdf:
                 op,p=b>>16,b&1
-                if l>2:die('まだ確かめられない形: DF%06X %08X'%(l,b))
+                if l>1 or op>2:die('まだ確かめられない形: DF%06X %08X'%(l,b))
                 if op==0:
                     if l==0:s.o=p
                     if l==1:s.d=p
@@ -155,7 +156,8 @@ def used(es):                                             # どれかのコー�
             if a>>24 in(0xd6,0xd7,0xd8,0xd9):u.add(b&~3)
             if t==0xe:u|=set(range(a&0xffffffc,(a&0xfffffff)+b,4));i+=(b+7)//8
             if a==0xf0f00000:i+=(b+7)//8
-            if t==5 and b>>25==0x75:u.add((a&0xfffffff)+8+((b&0xffffff)-((b>>23&1)<<24))*4)
+            if t==5 and b>>25==0x75:                      # 前の版の飛び先。まだ動いているかもしれないので上書きしない
+                q=(a&0xfffffff)+8+((b&0xffffff)-((b>>23&1)<<24))*4;u|=set(range(q-4,q+0x100,4)) if tail(q) else {q}
     return u
 def space(es,n,data=False,no=()):                         # 各部分の後ろの、ページの余り。CTRPF は全部を実行できる設定にする
     z=lambda a:(a+0x1f&~0xf,a+0xfff&~0xfff);u=used(es)|set(no)
@@ -163,6 +165,17 @@ def space(es,n,data=False,no=()):                         # 各部分の後ろ�
         for a in range(lo,hi-n,16):
             if all(x not in u for x in range(a-16,a+n+16,4)) and not any(GAME[a-BASE:a-BASE+n]):return a
     die('%d バイトの空き場所が無い。使わないコードを drop する'%n)
+def spot(a,move=False):                                  # フックを置ける場所か。move = 元の命令を別の場所へ移す
+    from capstone import Cs,CS_ARCH_ARM,CS_MODE_ARM
+    import an
+    if a%4 or not SEG['text'][0]<=a<SEG['text'][1]:die('%x は命令の番地ではない'%a)
+    if an.own(a) in an.THUMB:die('%x は Thumb の関数。フックは置けない。呼び出し元で試す'%a)
+    for q in range(max(BASE,a-4104),min(a+4096,SEG['text'][1]),4):   # 命令ではなく、近くの ldr が読む定数か
+        w=orig(q)
+        if w>>25&7==2 and w>>16&15==15 and w>>20&1 and q+8+(w&0xfff if w>>23&1 else -(w&0xfff))==a:die('%x は命令ではなくデータ（%x が読む）'%(a,q))
+    i=next(Cs(CS_ARCH_ARM,CS_MODE_ARM).disasm(GAME[a-BASE:a-BASE+4],a),None)
+    if not i:die('%x は命令として読めない'%a)
+    if move and(orig(a)>>28==15 or re.search(r'\bpc\b',i.op_str) and not re.match(r'(pop|ldm)',i.mnemonic)):die('%x の命令「%s %s」は pc を使うので移せない。1〜2 個となりの命令で試す'%(a,i.mnemonic,i.op_str))
 def build(src,cave):
     with tempfile.TemporaryDirectory() as t:
         run=lambda *c:subprocess.run(c,check=True,capture_output=True,text=True).stdout
@@ -177,6 +190,7 @@ def asm(es,src,hooks,keys=(),extra=()):
     hs=[]
     for a,s,k in hooks:
         if s not in sy:die('%s に %s が無い'%(src,s))
+        spot(a)
         hs.append((a,orig(a),(0xEB000000 if k else 0xEA000000)|(sy[s]-a-8>>2&0xffffff)))
     st=int(hashlib.sha256(struct.pack('<%dI'%len(code),*code)).hexdigest()[:7],16)|0xf0000000   # 先頭の印 = 今の版が書けたか
     g=[L(0x50000000|a,o) for a,o,_ in hs]
@@ -187,7 +201,7 @@ def asm(es,src,hooks,keys=(),extra=()):
     return on,[(a,v,o) for a,o,v in hs],cave,sy
 def probe(es,a):
     o=orig(a);c=space(es,24,True);t='0x%x'%(a+8+((o&0xffffff)-((o>>23&1)<<24))*4 if o>>25&7==5 else 0)
-    if o>>28==15 or o>>25&7!=5 and(o>>16&15==15 and o>>26&3<3 or o>>12&15==15 and o>>26&3<2):die('%x の命令 %08x は pc を使うので移せない。1〜2 個となりの命令で試す'%(a,o))
+    spot(a,True)
     if o>>25&7==5:                                          # b / bl
         cc='eq ne cs cc mi pl vs vc hi ls ge lt gt le '.split(' ')[o>>28];i=' b%s%s T'%('l' if o>>24&1 else '',cc)
     else:i=' .word 0x%08x'%o
@@ -234,18 +248,21 @@ def save(es):
 def push():
     g=lambda *c,d=ROOT:subprocess.run(['git','-C',d,*c],check=True,capture_output=True,text=True).stdout.strip()
     data=open(PATH,'rb').read();br=re.search(r'refs/heads/(\S+)',g('ls-remote','--symref','origin','HEAD'))[1];g('fetch','-q','origin',br);top=g('rev-parse','FETCH_HEAD')
-    now=subprocess.run(['git','-C',ROOT,'show',top+':'+REL],capture_output=True).stdout
-    if now==data:print('配信済みと同じ');return
+    show=lambda f:subprocess.run(['git','-C',ROOT,'show',top+':'+f],capture_output=True).stdout
+    now=show(REL);LAB='games/%s/labels.csv'%SEG['id'];old=show(LAB).decode().splitlines();lab=''.join(l+'\n' for l in dict.fromkeys(old+open(ROOT+'/'+LAB,encoding='utf-8').read().splitlines()))
+    if now==data and lab==show(LAB).decode():print('配信済みと同じ');return
     hist={g('rev-parse',c+':'+REL) for c in g('log','--format=%H','HEAD',*(['refs/ar/last'] if subprocess.run(['git','-C',ROOT,'show-ref','-q','refs/ar/last']).returncode==0 else []),'--',REL).split()}
     if now and g('rev-parse',top+':'+REL) not in hist:die('配信中のファイルが、ここに無い変更を持っている。先に取り込む: git merge '+top[:8])
     with tempfile.TemporaryDirectory() as t:
         g('worktree','add','-q','--detach',t+'/w',top)
         try:
-            os.makedirs(os.path.dirname(t+'/w/'+REL),exist_ok=True);open(t+'/w/'+REL,'wb').write(data);g('add',REL,d=t+'/w')
-            n=[e[1] for e in read() if e[0]==TEST and BACK not in e[1]];g('commit','-qm','ARコード %s: %s'%(SEG['id'],'、'.join(n) or '更新'),d=t+'/w');g('push','origin','HEAD:'+br,d=t+'/w');c=g('rev-parse','HEAD',d=t+'/w');g('update-ref','refs/ar/last',c)
+            os.makedirs(os.path.dirname(t+'/w/'+REL),exist_ok=True);open(t+'/w/'+REL,'wb').write(data);os.makedirs(os.path.dirname(t+'/w/'+LAB),exist_ok=True);open(t+'/w/'+LAB,'w',encoding='utf-8').write(lab);g('add',REL,LAB,d=t+'/w')
+            n=[e[1] for e in read() if e[0]==TEST and BACK not in e[1]];g('commit','-qm','%s %s: %s'%(('ARコード',SEG['id'],'、'.join(n) or '更新') if now!=data else ('実機の記録',SEG['id'],'更新')),d=t+'/w');g('push','origin','HEAD:'+br,d=t+'/w');c=g('rev-parse','HEAD',d=t+'/w');g('update-ref','refs/ar/last',c)
         finally:g('worktree','remove','--force',t+'/w')
-    if g('merge-base','HEAD',c)==g('rev-parse','HEAD') and g('status','--porcelain') in('M '+REL,'?? '+REL):   # 手元も同じ所まで進める
-        g('checkout','--',REL) if g('ls-files',REL) else os.remove(PATH);g('merge','-q','--ff-only',c)
+    if g('merge-base','HEAD',c)==g('rev-parse','HEAD') and {l.split()[-1] for l in g('status','--porcelain','-uall').splitlines()}<={REL,LAB}:   # 手元も同じ所まで進める
+        for f in(REL,LAB):g('checkout','--',f) if g('ls-files',f) else os.path.exists(ROOT+'/'+f) and os.remove(ROOT+'/'+f)
+        g('merge','-q','--ff-only',c)
+    if now==data:print('実機の記録を保存した');return
     s=time.time()
     while time.time()-s<float(os.environ.get('AR_WAIT','120')):                                # プラグインと同じ URL、同じヘッダー
         r=subprocess.run(['curl','-s','-H','Accept: application/vnd.github.raw+json','-H','User-Agent: Mana-Plugin','https://api.github.com/repos/%s/contents/%s'%(REPO,REL)],capture_output=True).stdout
@@ -287,6 +304,7 @@ def main():
         elif c=='word':
             bs=[(h(a),h(b),orig(h(a)) if h(a)-BASE<len(GAME)-3 else 0) for a,b in(x.split('=') for x in r[1:])]
             for a,b,o in bs:
+                if a%4:die('%x: 番地は 4 の倍数で書く'%a)
                 if not SEG['text'][0]<=a<SEG['rodata'][1]:die('%x は動いている間に変わる値。word は命令と固定の値だけ。raw で書く'%a)
                 if b==o:die('%x はもともと %08x'%(a,o))
             on=[L(0x50000000|a,o) for a,_,o in bs]+[L(a,b) for a,b,_ in bs]+[END]

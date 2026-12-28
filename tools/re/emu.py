@@ -15,7 +15,9 @@ STOP,STACK,HEAP=0x0ffff000,0x0e000000,0x0c000000
 bl=lambda a,b:0xEB000000|((b-a-8)>>2&0xffffff)
 GAME=open(D+'/dec.bin','rb').read()
 def elf():
-    x=open(glob.glob(D+'/build/*.elf')[0],'rb').read();sh,=struct.unpack_from('<I',x,32);ph,=struct.unpack_from('<I',x,28);pn,=struct.unpack_from('<H',x,44);sn,=struct.unpack_from('<H',x,48)
+    q=glob.glob(D+'/build/*.elf')
+    if not q:sys.exit('先に bash tools/re/build.sh <プラグインのクローン>')
+    x=open(q[0],'rb').read();sh,=struct.unpack_from('<I',x,32);ph,=struct.unpack_from('<I',x,28);pn,=struct.unpack_from('<H',x,44);sn,=struct.unpack_from('<H',x,48)
     seg=[struct.unpack_from('<8I',x,ph+32*i) for i in range(pn)];sec=[struct.unpack_from('<10I',x,sh+40*i) for i in range(sn)];sym={}
     for s in sec:
         if s[1]==2:
