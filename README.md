@@ -135,6 +135,7 @@ D2000000 00000000
 | `swarm-planner` | 依存関係つきの計画を作る | [am-will/swarms](https://github.com/am-will/swarms) `1102681`(MIT) |
 | `parallel-task` | その計画を、順番を守って並列で実行する | 同上 |
 | `super-swarm` | 独立した作業が大量にある時に、一気に並列で実行する | 同上 |
+| `orchestration` | 作業の分け方の型を集めたもの | [spences10/claude-code-toolkit](https://github.com/spences10/claude-code-toolkit) `2c9542c`(MIT) |
 
 並列作業の決まりは `CLAUDE.md` にあります。
 
