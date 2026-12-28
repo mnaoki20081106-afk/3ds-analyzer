@@ -20,7 +20,7 @@ bash restore.sh $W toolbox.tar.xz <Snackworld.3gx のクローン>
 3. 道具の中のパスは `/tmp/claude-0/s/207063468224/scratchpad`（以下 **S**）と `/home/user/mnaoki20081106-afk/snackworld.3gx`（以下 **R**）で固定。`restore.sh` がそこから本物へリンクを張る
 4. S で `export PYTHONPATH=$PWD/pylib; python3 sure_t.py` が「全部OK」なら使える
 
-S の道具を足したり直したりしたら、区切りの良い所で「6. 道具箱を保存する」をする。コンテナが消えると S も消える。
+S の道具は、持ち主に頼まれた時だけ「6. 道具箱を保存する」で保存する。コンテナが消えると S も消える。
 
 ## 2. 解析
 
@@ -73,14 +73,14 @@ $G/bin/ghidra-analyzeHeadless <作業用> p -import dec.elf -processor ARM:LE:32
 
 ## 5. 配信（持ち主が「配信して」と言った時だけ）
 
-1. 全部コミットしてから、S で `bash relb.sh 153`（`3gx 0 updater 0`）
+1. 全部コミットしてから、S で `bash relb.sh 154`（`3gx 0 updater 0`）
 2. `bash reg.sh`、終わってから単独でプレビューの確認：
    `python3 pv/tools/preview/preview.py swb/Snackworld.3gx --source $R --title-id 00040000001C1800 --check 44 -o pv/check.html`（全部 identical。約 2 分なので裏で）
-3. R で `echo v1.0.153 > VERSION; mkdir ext`、`relNNN/Snackworld.3gx` を直下と `ext/` に、`relNNNu/ext/updater.bin` を `ext/` に置く
+3. R で `echo v1.0.154 > VERSION; mkdir ext`、`relNNN/Snackworld.3gx` を直下と `ext/` に、`relNNNu/ext/updater.bin` を `ext/` に置く
 4. `python3 tools/publish.py "更新内容"`（7 行、1 行 30 字まで）
 5. `git add VERSION dist`、コミット、作業ブランチと `main` に push
 6. `https://raw.githubusercontent.com/mnaoki20081106-afk/Snackworld.3gx/HEAD/dist/latest` が新しくなるのを待つ
-7. 更新できるか確認：`cd $S/sd; ROOTS=$S/roots.pem ASAN_OPTIONS=detect_leaks=0 timeout 60 ../upd/h v1.0.152 1`（今の 1 つ前の版）、できた `Snackworld.3gx` の sha256 を `dist` と比べる
+7. 更新できるか確認：`cd $S/sd; ROOTS=$S/roots.pem ASAN_OPTIONS=detect_leaks=0 timeout 60 ../upd/h v1.0.153 1`（今の 1 つ前の版）、できた `Snackworld.3gx` の sha256 を `dist` と比べる
 8. R の `Snackworld.3gx` と `ext/` を消す
 
 ### プレビュー
@@ -93,15 +93,15 @@ $G/bin/ghidra-analyzeHeadless <作業用> p -import dec.elf -processor ARM:LE:32
 
 `toolbox.tar.xz` を作り直し（ビルドの跡 `rel*`、`pylib`、`snack/gh*`、ログは入れない。1 ファイル 100MB まで）、3ds-workspace の `upload/00040000001C1800` ブランチに push する。手順は [README](../README.md#release-の作り方)。手元に同じ名前の古いブランチが残っていると `--orphan` が失敗し、古い中身を push してしまうので、先に確かめる。push の後は Release の `digest` を手元の `sha256sum` と比べる。
 
-## 7. 今の状態（2026-12-28、v1.0.152）
+## 7. 今の状態（2026-12-28、v1.0.153）
 
-- Snackworld.3gx：v1.0.152 を配信済み。プレビューも更新済み。作業ブランチには、未配信の直しが 1 つある（下の「街ダンジョン化」）
+- Snackworld.3gx：v1.0.153 を配信済み。作業ブランチと main は同じ。プレビューのアーティファクトは v1.0.152 のまま（画面は変わっていない）
 - Mana.3gx：v2.18.0
 
 実機で確認済み：街ダンジョン化（始まる、敵が出る）、味方にしたボスが技で戦う、アイテム入手、斬撃など
 
 実機の結果待ち（言われるまで始めない）：
-- **街ダンジョン化**（未配信）：場所を離れると敵と重なり、引っ張られる不具合。街の配置表が残っていたのが原因とみて、`0x479D38` の引数を 0 に直した。試験 `tbox_t.py` で再現と直りを確認。`reg.sh` はまだ（配信用のビルドで動かす）
+- **街ダンジョン化**（v1.0.153）：場所を離れると敵と重なり、引っ張られる不具合。街の配置表が残っていたのが原因とみて、`0x479D38` の引数を 0 に直した。試験 `tbox_t.py` で再現と直りを確認。`reg.sh` はまだ（配信用のビルドで動かす）
 - **シャッターチャンス確定**（v1.0.152 で作り直し）：倒した場所に出るか、見た目がおかしくないか。出ない時は、倒した直後の `ShutterChanceLoadExtObj` → `CreateExtObj` が間に合っていない可能性をまず疑う
 - **シャッターチャンス即成功**：3・2・1 が消えるか
 - CTRPFの色変更・フォルダ色変更・ゲーミング（枠線、下画面、Mapper）
