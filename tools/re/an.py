@@ -3,7 +3,7 @@
   an.py info                 今のゲーム、材料、記録の数
   func・path・xref は番地をいくつでも並べてよい。まとめると約 10 倍速い（1 個ずつ起動しない）
   an.py path 42c580 [段数]   呼び出し元を上へたどる。labels.csv の実機の記録も出す ← 直す前に必ず
-  an.py func 42c580 [番地…]  その番地を含む関数の C
+  an.py func 42c580 [番地…]  短くした C（u4 = undefined4、p1 = param_1、F_ = 関数、D_ = データ）。raw = 元のまま
   an.py dis 42c580 [行数|終わりの番地] [t]   t = Thumb
   an.py xref 5d4804          呼び出し元、参照
   an.py field d14 [r]        構造体の +0xd14 に書く命令を関数ごとに（r = 読む命令）。書いた値が戻される時に使う
@@ -76,7 +76,7 @@ def dis(a,n=40,t=False):
         if '[pc' in i.op_str and (m:=re.search(r'\[pc(?:, #(-?\w+))?\]',i.op_str)):
             q=(i.address+4&~3 if t else i.address+8)+int(m[1] or '0',0)
             if B<=q<B+len(code)-3:x=' ; =%x'%w(q)
-        print('%x: %-8s %s%s%s'%(i.address,i.mnemonic,i.op_str,x,tag(i.address)))
+        print('%x: %s %s%s%s'%(i.address,i.mnemonic,i.op_str,x,tag(i.address)))
 def path(a,depth):
     f=own(a);print('%x （関数 %x）%s%s'%(a,f,tag(a),near(f)));seen={f}
     def up(f,d):
@@ -107,15 +107,32 @@ def info():
     n=sum(1 for v in F.values() if v);print('%s %s 版%d  .text %x-%x .rodata %x- .data %x- 終わり %x'%(SEG['id'],SEG['source'],SEG['version'],B,TEXT,SEG['rodata'][0],SEG['data'][0],SEG['end']))
     print('関数 %d（C あり %d）  記録 %d 件'%(len(F),n,sum(map(len,L.values()))))
     print(open(GJ,encoding='utf-8').read().strip() if GAME else '初めてのゲーム。games/%s/game.json を作る（形はほかのゲームのを見る）'%SEG['id'])
+SHORT=[(r'\bundefined([1248])\b',r'u\1'),(r'\bundefined\b','u1'),(r'\bparam_(\d+)',r'p\1'),(r'\bFUN_00([0-9a-f]{6})\b',r'F_\1'),(r'\bDAT_00([0-9a-f]{6})\b',r'D_\1'),(r'\bPTR_DAT_00([0-9a-f]{6})\b',r'P_\1')]
+def thin(t):
+    """C を意味を変えずに短くする。空行と字下げを詰め、変数の宣言を型ごとに 1 行、長い名前を短くする"""
+    d={};o=[];head=1
+    for l in t.split('\n'):
+        x=l.strip()
+        if not x or x=='{' and not l[0]==' ' :continue
+        if head and(m:=re.fullmatch(r'  (?!return|goto)((?:unsigned |signed |long |struct |code )*\w+) (\**)(\w+)((?: ?\[\w+\])*);',l)):d.setdefault(m[1],[]).append(m[2]+m[3]+m[4].replace(' ',''));continue
+        if l[0]==' ':
+            if head:o+=['%s %s;'%(k,','.join(v)) for k,v in d.items()]
+            head=0
+        n=len(l)-len(l.lstrip())
+        if o and not head and o[-1][-1:] not in(';','{','}',':') and not x.startswith(('{','}')) and n>12 and o[-1][-1:] in(',','(','|','&','+','-','*','=','<','>','?','/','^'):o[-1]+=' '+x;continue
+        o.append(' '*(n//2)+x)
+    t='\n'.join(o)
+    for a,b in SHORT:t=re.sub(a,b,t)
+    return t
 def main():
     if sys.argv[1:]==['info']:return info()
     if len(sys.argv)<3:sys.exit(__doc__)
     if sys.argv[1] in('func','path','xref'):              # 番地を並べた時は 1 つずつ
-        A=sys.argv[2:];d=[A.pop()] if sys.argv[1]=='path' and len(A)>1 and len(A[-1])<3 else []
+        A=[x for x in sys.argv[2:] if x!='raw'];rw=['raw'] if 'raw' in sys.argv else [];d=[A.pop()] if sys.argv[1]=='path' and len(A)>1 and len(A[-1])<3 else []
         if len(A)>1:
             for x in A:
                 print('=== '+x)
-                try:one([sys.argv[1],x]+d)
+                try:one([sys.argv[1],x]+d+rw)
                 except ValueError as e:print('× '+str(e))
             return
     one(sys.argv[1:])
@@ -128,7 +145,9 @@ def one(v):
         f=own(a)
         if not F.get(f):print('この関数の C はまだ無い（decomp.sh で作る）。逆アセンブルを出す');i=bisect.bisect_right(K,f);return dis(f,min(K[i],f+0x300) if i<len(K) else f+0x100)
         n,s,e=F[f]
-        with open(D+'/'+n,'rb') as h:h.seek(s);print(re.sub(r'FUN_([0-9a-f]{8})',lambda m:m[0]+(' /*%s*/'%tag(int(m[1],16)).strip() if int(m[1],16) in L else ''),h.read(e-s).decode()))
+        with open(D+'/'+n,'rb') as h:h.seek(s);t=h.read(e-s).decode()
+        if 'raw' not in r:t=thin(t)
+        print(re.sub(r'(?:FUN_00|F_)([0-9a-f]{6})\b',lambda m:m[0]+(' /*%s*/'%tag(int(m[1],16)).strip() if int(m[1],16) in L else ''),t))
     elif c=='field':field(a,'r' in r)
     elif c=='xref':print('呼ぶ:',' '.join('%x(%x)'%(own(x),x) for x in C.get(a,[])),'\n参照:',' '.join('%x'%x for x in words(a)))
     elif c=='find':
