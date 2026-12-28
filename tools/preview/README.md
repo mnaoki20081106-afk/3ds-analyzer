@@ -15,7 +15,7 @@ pip install unicorn numpy
 python3 tools/preview/preview.py PLUGIN.3gx --source プラグインのリポジトリ -o preview.html
 ```
 
-30〜40秒かかります。
+1分半ほどかかります。
 
 | オプション | 意味 |
 | --- | --- |
@@ -24,6 +24,7 @@ python3 tools/preview/preview.py PLUGIN.3gx --source プラグインのリポジ
 | `--check [N]` | メニューをN回でたらめに編集し、3gxの描画とHTMLの描画を全ピクセル比べる（Node.jsが必要。約30秒追加） |
 | `--font FILE` | 自分の3DSから吸い出した `shared_font.bin`。文字の形も実機と同じになる |
 | `--open KEY` | メニューを開くキー。既定は `SELECT`。例: `L+DOWN` |
+| `--list` | HTMLを作らず、メニューを文字で出すだけ（数秒）。直す前と後を `diff` で比べる |
 | `--png FILE` | 最初の画面を画像で保存 |
 
 ## Claudeへ（ほかのリポジトリで使うとき）

@@ -572,10 +572,19 @@ def main():
     p.add_argument('--open', default='SELECT', help='keys that open the menu, e.g. L+DOWN')
     p.add_argument('--png', help='also save the real first screen here')
     p.add_argument('--check', type=int, nargs='?', const=40, default=0, metavar='N', help='compare N random edits, pixel by pixel')
+    p.add_argument('--list', action='store_true', help='only print the menu as text, to diff two builds (no page)')
     p.add_argument('-v', '--verbose', action='store_true')
     a = p.parse_args()
     try:
         c = Cutter(a)
+        if a.list:
+            def show(n, path):
+                for k in n.get('items', ()):
+                    name = re.sub(r'\x1b...|\x18', '', k['name'], flags=re.S)
+                    print(f'{path}{name}  [{k["type"]}{"+gear" if k.get("gear") else ""}]')
+                    if k['note']: print('    ' + re.sub(r'\x1b...|\x18', '', k['note'], flags=re.S).rstrip().replace('\n', '\n    '))
+                    show(k, path + name + ' > ')
+            return show(c.m.tree(), '')
         c.cut()
         if a.png:
             both = np.zeros((480, 400), np.uint16)

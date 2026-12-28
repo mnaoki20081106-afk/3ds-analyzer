@@ -9,6 +9,7 @@
   "スクリプトのイベント名は、名前の crc32 が番号になる",
   "町とダンジョンは別の処理、別のプレイヤー。片方だけ直すと何も変わらない",
   "メニューの色変更のフォルダは必ず最後に置く",
+  "メニューの名前・順番・増減が変わると、次の起動で ON の状態・お気に入り・ホットキーが 1 回だけ消える（CtrpfData.cpp の ForgetIfMenuChanged。番号のずれ防止なので外さない）。持ち主に伝える",
   "配信: VERSION を次の版にして V=v1.0.NNN で build.sh → 3gx を直下、ext/updater.bin を ext/ に置く → python3 tools/publish.py \"更新内容\"（7 行、1 行 30 字まで） → VERSION と dist を main に push → 置いた 2 つを消す"
  ]
 }

@@ -409,6 +409,7 @@ $('copy').onclick = async () => {
 
 async function start(hot) {
   await R.load();
+  if (hot?.key !== KEY) hot = null;      // the menu itself changed: edits of the old one do not fit
   try { const s = hot?.S || JSON.parse(localStorage.getItem(KEY)); if (s?.tree) S = s; } catch {}
   if (hot?.at) { at = hot.at; sel = hot.sel; }
   $('file').textContent = D.file;
@@ -422,6 +423,6 @@ async function start(hot) {
   requestAnimationFrame(tick);
 }
 const h = window.claude?.hot;
-h?.snapshot?.(() => ({ S, at, sel }));
+h?.snapshot?.(() => ({ key: KEY, S, at, sel }));
 h?.ready ? h.ready(start) : start(h?.data ?? {});
 }</script></body></html>
