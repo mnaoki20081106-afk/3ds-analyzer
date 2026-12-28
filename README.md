@@ -1,5 +1,14 @@
 # 3ds-analyzer
 
+> [!IMPORTANT]
+> **Claude へ: 何かを始める前に [.claude/skills/re/SKILL.md](.claude/skills/re/SKILL.md) を読み、その通りに進める。**
+>
+> 新しい会話で Claude が最初にこれを読んでいなければ、次の 1 行を貼ってください。
+> ```
+> 3ds-analyzer の .claude/skills/re/SKILL.md を読んでから始めて
+> ```
+
+
 自分用の 3DS 解析プラグイン「Mana Plugin」と、解析の道具、3DS に配信する AR コードの置き場です。
 
 - 入手: [dist](dist) のいちばん新しい版の `Mana.3gx` と、`JPDict.bin`（漢字変換の辞書）。更新はプラグインの「その他のツール > アップデート」から
