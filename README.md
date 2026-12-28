@@ -123,6 +123,15 @@ D2000000 00000000
 | `uncompress_code.py` | ゲームの `code.bin` を解凍して、タイトル ID とアドレスを表示する |
 | `decompile.sh` ほか | 3gx を ELF に変換し、Ghidra で C と逆アセンブルに書き出す |
 
+## Claude のスキル
+`.claude/skills/` にあり、このリポジトリで始めたセッションが自動で読み込みます。どれも元のまま入れています。
+
+| スキル | 使う場面 | 元 |
+|---|---|---|
+| `reverse-engineering` | ゲームや 3gx の解析。ファイルの調査、Ghidra での書き出し、版どうしの比較 | [EncidXVII/claude-reverse-engineering-skill](https://github.com/EncidXVII/claude-reverse-engineering-skill) `c80130d`(Apache-2.0) |
+| `systematic-debugging` | コードが動かない時。直す前に原因を突き止める | [obra/superpowers](https://github.com/obra/superpowers) `522986d`(MIT) |
+| `verification-before-completion` | 「できた」と言う前に、確かめた証拠をそろえる | 同上 |
+
 ## 新しい版を配信する手順
 1. `patch_yota.py` に変更を加える
 2. `python3 tools/publish.py 元の.3gx 18 "変更の説明"` を実行する(18 は v2.**18**.0 の番号。前より大きくする)
