@@ -1,10 +1,12 @@
 /* Snack World: town dungeon (same steps as Snackworld.3gx v1.0.153), without any fix.
    Shows on the top screen which path makes the player and an enemy share a character:
-   green = the player's character deleted, red = its body freed, blue = its body replaced, white = shared with an enemy
+   Color = bits of n: 1 red = the player's body freed, 6 cyan = the same, by the battle's own clean-up,
+   2 green = the player's character emptied, 4 blue = its body replaced,
+   7 white = an enemy has the player's character, 3 yellow = an enemy has its body, 5 purple = an ally has one of them
    START in town starts it. All hooks do nothing extra while it is not running.
    build: tools/re/ar.py asm NAME THIS 63FBBC=field:bl 64026C=leave:bl 64096C=enter:bl 4E1BE8=battle:bl 4980E8=notable
      64B704=noevent:bl 64BBC0=noevent:bl 54CE18=noevent:bl 54CCC8=notitle:bl 54CDD0=nowait
-     65CE64=chara 685168=body 426F9C=steal key:8=8B8520:1 */
+     64C7D0=chara 685168=body 426F9C=steal key:8=8B8520:1 */
 typedef unsigned u32; typedef unsigned short u16; typedef unsigned char u8;
 #define W(a) (*(u32 *)(a))
 #define H(a) (*(u16 *)(a))
@@ -27,19 +29,19 @@ asm(".text\n.arm\n"
 "nowait: ldr r1,=0x8B8524\n ldr r1,[r1]\n cmp r1,#0\n bne 1f\n cmp r0,#0\n ldrne pc,=0x54CF14\n1: ldr pc,=0x54CDD4\n"
 "battle: push {r0-r2,lr}\n vpush {d0-d7}\n bl battle_step\n vpop {d0-d7}\n pop {r0-r2,lr}\n ldr pc,=0x61A198\n"
 ".macro look f, a, b\n push {r0-r3,r12,lr}\n vpush {d0-d7}\n mov r2,\\b\n mov r0,\\a\n mov r1,r2\n bl \\f\n vpop {d0-d7}\n pop {r0-r3,r12,lr}\n.endm\n"
-"chara: look see_chara,r1,lr\n push {r4,lr}\n ldr pc,=0x65CE68\n"
+"chara: look see_chara,r0,lr\n push {r4-r10,lr}\n ldr pc,=0x64C7D4\n"
 "body: look see_body,r1,lr\n ldr r2,[r0]\n ldr pc,=0x68516C\n"
 "steal: beq 1f\n look see_steal,r4,r0\n str r0,[r4,#0x6e0]\n1: ldr pc,=0x426FA0\n"
 "field: ldr pc,=town\nleave: ldr pc,=left\nenter: ldr pc,=begin\n"
 ".ltorg\n.globl field,leave,enter,notable,noevent,notitle,nowait,battle,chara,body,steal\n");
 
 static u32 obj(u32 slot) { u32 p = W(slot); return p ? W(p + 0x10) : 0; }
-static u32 me(void) {
+__attribute__((section(".text2"), noinline)) static u32 me(void) {
     u32 p = W(0x804CA8), m = p ? W(p) : 0;
     if (!S->on || !m || B(m + 0x150) || (B(m + 0x28) & 0x40)) return 0;
     return C1(0x4CA258, m);
 }
-static void hit(u32 n) {                 /* 1 green, 2 red, 3 blue, 4 white. Each one once, in order */
+static void hit(u32 n) {                 /* each one once, in order */
     if (S->seen & 1u << n) return;
     S->seen |= 1u << n;
     u32 q = S->queue, s = 0;
@@ -52,17 +54,18 @@ static void show(void) {
     if (!t) return;
     S->timer = --t;
     u32 n = q & 15;
-    *(volatile u32 *)FILL = t < 12 ? 0 : n == 1 ? 0x100FF00 : n == 2 ? 0x10000FF : n == 3 ? 0x1FF0000 : 0x1FFFFFF;
+    *(volatile u32 *)FILL = t < 12 ? 0 : 0x1000000 | ((n & 1) | (n & 2) << 7 | (n & 4) << 14) * 0xFF;
     if (!t) S->queue = q >> 4;
 }
-__attribute__((used)) void see_chara(u32 *h) { u32 p = *h ? me() : 0; if (p && W(p + 0x28) == *h) hit(1); }
+static u32 mine(u32 p) { return C2(0x65E588, W(0x804CB8), p + 0x28); }
+__attribute__((used)) void see_chara(u32 c) { u32 p = me(); if (p && W(p + 0x28) && mine(p) == c) hit(2); }
 __attribute__((used)) void see_body(u32 b, u32 from) {
-    u32 p = b && from != 0x49CDEC && from != 0x49C9E0 ? me() : 0;
-    if (p && W(p + 0x30) == b) hit(2);
+    u32 p = b ? me() : 0;
+    if (p && H(p + 0x30) == (b & 0xFFFF) && W(p + 0x30)) hit(from == 0x49CDEC || from == 0x49C9E0 ? 6 : 1);
 }
 __attribute__((used)) void see_steal(u32 c, u32 b) {
     u32 p = me();
-    if (p && W(p + 0x28) && C2(0x65E588, W(0x804CB8), p + 0x28) == c && W(p + 0x30) != b) hit(3);
+    if (p && W(p + 0x28) && mine(p) == c && W(p + 0x30) != b) hit(4);
 }
 
 /* not a story quest: the highest level cleared one, or else the lowest level one */
@@ -169,5 +172,7 @@ __attribute__((used)) void battle_step(u32 sp) {
     if (!(p = me())) return;
     if (B(sp + 0x2258)) add(sp, p);
     for (u32 i = 0, o = mgr + 0x18160; i < 42; i++, o += 0xA70)
-        if (o != p && H(o) != 0xFFFF && ((W(p + 0x28) && W(o + 0x28) == W(p + 0x28)) || (W(p + 0x30) && W(o + 0x30) == W(p + 0x30)))) hit(4);
+        if (o != p && H(o) != 0xFFFF)
+            for (u32 k = 0x28; k <= 0x30; k += 8)
+                if (W(p + k) && W(o + k) == W(p + k)) hit(!(W(o + 4) & 0xF0) ? 5 : k == 0x28 ? 7 : 3);
 }
