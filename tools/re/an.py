@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """解析の道具。番地はゲームの中の番地（16進、0x 無しでよい）。最後に setup.sh したゲームが対象。
   an.py info                 今のゲーム、材料、記録の数
+  func・path・xref は番地をいくつでも並べてよい。まとめると約 10 倍速い（1 個ずつ起動しない）
   an.py path 42c580 [段数]   呼び出し元を上へたどる。labels.csv の実機の記録も出す ← 直す前に必ず
-  an.py func 42c580          その番地を含む関数の C
+  an.py func 42c580 [番地…]  その番地を含む関数の C
   an.py dis 42c580 [行数|終わりの番地] [t]   t = Thumb
   an.py xref 5d4804          呼び出し元、参照
   an.py field d14 [r]        構造体の +0xd14 に書く命令を関数ごとに（r = 読む命令）。書いた値が戻される時に使う
@@ -100,7 +101,18 @@ def info():
 def main():
     if sys.argv[1:]==['info']:return info()
     if len(sys.argv)<3:sys.exit(__doc__)
-    c,v,r=sys.argv[1],sys.argv[2],sys.argv[3:];a=int(v,16) if re.fullmatch(r'(0x)?[0-9a-fA-F]+',v) else None
+    if sys.argv[1] in('func','path','xref'):              # 番地を並べた時は 1 つずつ
+        A=sys.argv[2:];d=[A.pop()] if sys.argv[1]=='path' and len(A)>1 and len(A[-1])<3 else []
+        if len(A)>1:
+            for x in A:
+                print('=== '+x)
+                try:one([sys.argv[1],x]+d)
+                except ValueError as e:print('× '+str(e))
+            return
+    one(sys.argv[1:])
+def one(v):
+    c,v,r=v[0],v[1],v[2:];a=int(v,16) if re.fullmatch(r'(0x)?[0-9a-fA-F]+',v) else None
+    if c in('func','path','xref') and(a is None or not B<=a<(SEG['end'] if c=='xref' else TEXT)):raise ValueError('%s はコードの番地ではない'%v)
     if c=='path':path(a,int(r[0]) if r else 3)
     elif c=='dis':n=next((x for x in r if x!='t'),'40');dis(a,int(n,16) if len(n)>4 else int(n),'t' in r)
     elif c=='func':
@@ -120,4 +132,5 @@ def main():
     else:sys.exit(__doc__)
 if __name__=='__main__':
     import signal;signal.signal(signal.SIGPIPE,signal.SIG_DFL)   # head で切ってもエラーを出さない
-    main()
+    try:main()
+    except ValueError as e:sys.exit('× '+str(e))
