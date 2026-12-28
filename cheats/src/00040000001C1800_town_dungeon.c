@@ -1,12 +1,11 @@
-/* Snack World: town dungeon (same steps as Snackworld.3gx v1.0.153), without any fix.
-   Shows on the top screen which path makes the player and an enemy share a character:
-   Color = bits of n: 1 red = the player's body freed, 6 cyan = the same, by the battle's own clean-up,
-   2 green = the player's character emptied, 4 blue = its body replaced,
-   7 white = an enemy has the player's character, 3 yellow = an enemy has its body, 5 purple = an ally has one of them
+/* Snack World: town dungeon (same steps as Snackworld.3gx v1.0.153) + the fix:
+   the game never gives out a character or body number that a unit of the battle still has (keep_chara, keep_body).
+   Top screen color = bits of n: 2 green = it kept the player's character, 1 red = it kept the player's body,
+   7 white = an enemy still has the player's character, 3 yellow = an enemy still has its body, 5 purple = an ally has one
    START in town starts it. All hooks do nothing extra while it is not running.
    build: tools/re/ar.py asm NAME THIS 63FBBC=field:bl 64026C=leave:bl 64096C=enter:bl 4E1BE8=battle:bl 4980E8=notable
      64B704=noevent:bl 64BBC0=noevent:bl 54CE18=noevent:bl 54CCC8=notitle:bl 54CDD0=nowait
-     64C7D0=chara 685168=body 426F9C=steal key:8=8B8520:1 */
+     65D270=cguard 686214=bguard key:8=8B8520:1 */
 typedef unsigned u32; typedef unsigned short u16; typedef unsigned char u8;
 #define W(a) (*(u32 *)(a))
 #define H(a) (*(u16 *)(a))
@@ -28,12 +27,10 @@ asm(".text\n.arm\n"
 "notitle: ldr r12,=0x8B8524\n ldr r12,[r12]\n cmp r12,#0\n ldreq pc,=0x4E4D74\n bx lr\n"
 "nowait: ldr r1,=0x8B8524\n ldr r1,[r1]\n cmp r1,#0\n bne 1f\n cmp r0,#0\n ldrne pc,=0x54CF14\n1: ldr pc,=0x54CDD4\n"
 "battle: push {r0-r2,lr}\n vpush {d0-d7}\n bl battle_step\n vpop {d0-d7}\n pop {r0-r2,lr}\n ldr pc,=0x61A198\n"
-".macro look f, a, b\n push {r0-r3,r12,lr}\n vpush {d0-d7}\n mov r2,\\b\n mov r0,\\a\n mov r1,r2\n bl \\f\n vpop {d0-d7}\n pop {r0-r3,r12,lr}\n.endm\n"
-"chara: look see_chara,r0,lr\n push {r4-r10,lr}\n ldr pc,=0x64C7D4\n"
-"body: look see_body,r1,lr\n ldr r2,[r0]\n ldr pc,=0x68516C\n"
-"steal: beq 1f\n look see_steal,r4,r0\n str r0,[r4,#0x6e0]\n1: ldr pc,=0x426FA0\n"
+"cguard: ldr r0,[r0,#4]\n push {r0-r3,r12,lr}\n mov r2,r12\n bl keep_chara\n cmp r0,#0\n pop {r0-r3,r12,lr}\n movne r0,#1\n ldr pc,=0x65D274\n"
+"bguard: push {r0-r3,r12,lr}\n bl keep_body\n pop {r0-r3,r12,lr}\n ldr r2,[r0]\n ldr pc,=0x686218\n"
 "field: ldr pc,=town\nleave: ldr pc,=left\nenter: ldr pc,=begin\n"
-".ltorg\n.globl field,leave,enter,notable,noevent,notitle,nowait,battle,chara,body,steal\n");
+".ltorg\n.globl field,leave,enter,notable,noevent,notitle,nowait,battle,cguard,bguard\n");
 
 static u32 obj(u32 slot) { u32 p = W(slot); return p ? W(p + 0x10) : 0; }
 __attribute__((section(".text2"), noinline)) static u32 me(void) {
@@ -57,15 +54,28 @@ static void show(void) {
     *(volatile u32 *)FILL = t < 12 ? 0 : 0x1000000 | ((n & 1) | (n & 2) << 7 | (n & 4) << 14) * 0xFF;
     if (!t) S->queue = q >> 4;
 }
-static u32 mine(u32 p) { return C2(0x65E588, W(0x804CB8), p + 0x28); }
-__attribute__((used)) void see_chara(u32 c) { u32 p = me(); if (p && W(p + 0x28) && mine(p) == c) hit(2); }
-__attribute__((used)) void see_body(u32 b, u32 from) {
-    u32 p = b ? me() : 0;
-    if (p && H(p + 0x30) == (b & 0xFFFF) && W(p + 0x30)) hit(from == 0x49CDEC || from == 0x49C9E0 ? 6 : 1);
+/* the fix. A free record has 0 in +0x28 and +0x30 */
+#define RECORDS(p) (p = me(), p ? W(W(0x804CA8)) + 0x18160 : 0)
+__attribute__((used)) u32 keep_chara(u32 name, u32 i, u32 empty) {   /* 1 = say "used" though the name is empty */
+    u32 p, o;
+    if ((!name || name == empty) && (o = RECORDS(p)))
+        for (u32 n = 42; n--; o += 0xA70)
+            if (W(o + 0x28) == (0x10000 | i)) {
+                if (o == p) hit(2);
+                return 1;
+            }
+    return 0;
 }
-__attribute__((used)) void see_steal(u32 c, u32 b) {
-    u32 p = me();
-    if (p && W(p + 0x28) && mine(p) == c && W(p + 0x30) != b) hit(4);
+__attribute__((used)) void keep_body(u32 pool) {
+    u32 p, o = RECORDS(p);
+    if (o && W(pool))
+        for (u32 n = 42, t = W(pool + 4); n--; o += 0xA70) {
+            u32 b = W(o + 0x30), i = b & 0xFFFF, a = W(t + 4) + (i >> 3), m = 1 << (i & 7);
+            if (!b || i >= W(t + 8) || B(a) & m) continue;
+            B(a) |= m;
+            W(t + 0xC)++;
+            if (o == p) hit(1);
+        }
 }
 
 /* not a story quest: the highest level cleared one, or else the lowest level one */
