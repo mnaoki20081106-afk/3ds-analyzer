@@ -92,6 +92,7 @@ def field(n,rd=False):
         if up and o==n and L_==rd:G.setdefault(own(B+i*4),[]).append(B+i*4);k+=1
     print('+%#x に%s命令 %d 個、関数 %d 個。別の構造体の物も混ざる（基準のレジスタが何かは dis で見る）。stm・memcpy・足し算した番地からの物は出ない'%(n,'読む' if rd else '書く',k,len(G)))
     for f,a in sorted(G.items(),key=lambda x:(not any(f_ in L for f_ in x[1]) and x[0] not in L,x[0]))[:60]:print('%x: %s%s%s'%(f,' '.join('%x'%x for x in a[:6]),tag(f),''.join(map(tag,a))))
+    if len(G)>60:print('… ほか %d 関数。よく使うオフセットなので、番地を絞ってから dis で見る'%(len(G)-60))
 def info():
     n=sum(1 for v in F.values() if v);print('%s %s 版%d  .text %x-%x .rodata %x- .data %x- 終わり %x'%(SEG['id'],SEG['source'],SEG['version'],B,TEXT,SEG['rodata'][0],SEG['data'][0],SEG['end']))
     print('関数 %d（C あり %d）  記録 %d 件'%(len(F),n,sum(map(len,L.values()))))
@@ -117,4 +118,6 @@ def main():
         if len(r)<2 or r[0] not in ST:sys.exit(__doc__)
         csv.writer(open(LAB,'a',encoding='utf-8',newline=''),lineterminator='\n').writerow(['%06x'%a,r[1],r[0],' '.join(r[2:])])
     else:sys.exit(__doc__)
-if __name__=='__main__':main()
+if __name__=='__main__':
+    import signal;signal.signal(signal.SIGPIPE,signal.SIG_DFL)   # head で切ってもエラーを出さない
+    main()
