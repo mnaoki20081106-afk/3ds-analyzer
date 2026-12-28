@@ -1,0 +1,14 @@
+{
+ "name": "スナックワールド トレジャラーズ",
+ "version": 5,
+ "plugin": "mnaoki20081106-afk/Snackworld.3gx",
+ "preview": "4418eab5-3b64-4720-ae08-097a2e8bf6bd",
+ "notes": "プラグインのリポジトリの docs/SnackWorld_RE_notes.md（番地や名前で grep する）",
+ "facts": [
+  "実機は New 3DS LL。更新データは常に入っている",
+  "スクリプトのイベント名は、名前の crc32 が番号になる",
+  "町とダンジョンは別の処理、別のプレイヤー。片方だけ直すと何も変わらない",
+  "メニューの色変更のフォルダは必ず最後に置く",
+  "配信: VERSION を次の版にして V=v1.0.NNN で build.sh → 3gx を直下、ext/updater.bin を ext/ に置く → python3 tools/publish.py \"更新内容\"（7 行、1 行 30 字まで） → VERSION と dist を main に push → 置いた 2 つを消す"
+ ]
+}

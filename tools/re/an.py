@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""解析の道具。番地はゲームの中の番地（16進、0x 無しでよい）。
+"""解析の道具。番地はゲームの中の番地（16進、0x 無しでよい）。最後に setup.sh したゲームが対象。
+  an.py info                 今のゲーム、材料、記録の数
   an.py path 42c580 [段数]   呼び出し元を上へたどる。labels.csv の実機の記録も出す ← 直す前に必ず
   an.py func 42c580          その番地を含む関数の C
-  an.py dis 42c580 [行数|終わりの番地]
+  an.py dis 42c580 [行数|終わりの番地] [t]   t = Thumb
   an.py xref 5d4804          呼び出し元、参照
   an.py find ac212687 | find "文字列"
   an.py label 42c580 通る|通らない|効果なし|未確認 名前 [メモ]   分かった事を 1 行残す
 """
-import bisect,csv,os,pickle,re,struct,sys
-HERE=os.path.dirname(os.path.abspath(__file__));D=os.environ.get('RE_HOME',os.path.expanduser('~/re'));B=0x100000
-sys.path.insert(0,D+'/lib');LAB=HERE+'/labels.csv'
+import bisect,csv,json,os,pickle,re,struct,sys
+HERE=os.path.dirname(os.path.abspath(__file__));D=os.path.realpath(os.path.join(os.environ.get('RE_HOME',os.path.expanduser('~/re')),os.environ.get('GAME','current')))
+sys.path.insert(0,os.path.dirname(D)+'/lib')
+if not os.path.exists(D+'/seg.json'):sys.exit('先に bash tools/re/setup.sh <タイトルID>')
+SEG=json.load(open(D+'/seg.json'));B,TEXT=SEG['text'];LAB=os.path.join(HERE,'../../games',SEG['id'],'labels.csv')
 ST=('通る','通らない','効果なし','未確認')
-code=open(D+'/exdeta.dec.bin','rb').read();TEXT=0x7921a8
+code=open(D+'/dec.bin','rb').read()
 w=lambda a:struct.unpack_from('<I',code,a-B)[0]
 def labels():
     o={}
@@ -19,18 +22,30 @@ def labels():
         if r and r[0]!='addr':o.setdefault(int(r[0],16),[]).append(r[1:])
     return o
 def index():
-    p=D+'/index.pkl'
+    p=D+'/index.pkl';F={};C={};T=set()
     if os.path.exists(p):return pickle.load(open(p,'rb'))
-    F={}                                                  # 関数 → all.c の位置
-    for n in('all.c','svc.c'):
+    for n in('all.c','svc.c'):                            # 関数 → C の位置
+        if not os.path.exists(D+'/'+n):continue
         t=open(D+'/'+n,'rb').read();m=[(int(x[1],16),x.start()) for x in re.finditer(rb'^// ==== ([0-9a-f]+).*$',t,re.M)]
-        for i,(a,s) in enumerate(m):F.setdefault(a,(n,s,m[i+1][1] if i+1<len(m) else len(t)))
-    C={}                                                  # 飛び先 → [飛ぶ命令]
-    for i,(v,) in enumerate(struct.iter_unpack('<I',code[:TEXT-B&~3])):
-        if v&0x0E000000==0x0A000000 and v>>28!=15:
-            o=v&0xffffff;C.setdefault(B+i*4+8+(o-(o>>23<<24))*4,[]).append(B+i*4)
-    x=(F,sorted(F),C);pickle.dump(x,open(p,'wb'));return x
-F,K,C=index();L=labels()
+        for i,(a,o) in enumerate(m):F.setdefault(a,(n,o,m[i+1][1] if i+1<len(m) else len(t)))
+    n=len(F);ws=struct.unpack('<%dI'%((TEXT-B)//4),code[:(TEXT-B)//4*4]);BLT=set()
+    for i,v in enumerate(ws):                             # 飛び先 → [飛ぶ命令]
+        if v&0x0E000000==0x0A000000:
+            o=v&0xffffff;t=B+i*4+8+(o-(o>>23<<24))*4;x=v>>28==15
+            if x:t+=v>>23&2
+            if B<=t<TEXT:
+                C.setdefault(t,[]).append(B+i*4)
+                if v>>24&1:BLT.add(t);T|={t} if x else set()
+    if not n:                                             # C が無い時: BL の先と、ポインタが指す push で関数を見分ける
+        push=lambda t:B<=t<TEXT and t%4==0 and w(t)&0xffff4000==0xe92d4000
+        for t in BLT:F[t]=None
+        for i,v in enumerate(struct.unpack('<%dI'%(len(code)//4),code[:len(code)//4*4])):
+            if push(v) or i<len(ws) and push(B+i*4) and (ws[i-1]&0x0fffffff==0x012fff1e or ws[i-1]&0x0fff8000==0x08bd8000):F.setdefault(v if push(v) else B+i*4,None)
+    x=(F,sorted(F),C,T);pickle.dump(x,open(p,'wb'));return x
+F,K,C,THUMB=index();L=labels()
+GJ=os.path.join(os.path.dirname(LAB),'game.json');GAME=json.load(open(GJ,encoding='utf-8')) if os.path.exists(GJ) else {}
+if L and GAME.get('version') not in(None,SEG['version']):   # 記録の番地は、その版だけの物
+    print('注意: 記録は版 %s の番地。今のコードは版 %s なので使わない'%(GAME['version'],SEG['version']),file=sys.stderr);L={}
 def own(a):
     i=bisect.bisect_right(K,a)-1;return K[i] if i>=0 else a
 def words(v):
@@ -42,14 +57,14 @@ def tag(a):return ''.join('  [%s] %s %s'%(r[1],r[0],r[2]) for r in L.get(a,[]))
 def near(f):  # 関数の中の記録
     e=K[bisect.bisect_right(K,f)] if bisect.bisect_right(K,f)<len(K) else f+4
     return ''.join('\n%s    %x%s'%('',a,tag(a)) for a in sorted(L) if f<=a<e)
-def dis(a,n=40):
-    from capstone import Cs,CS_ARCH_ARM,CS_MODE_ARM
-    md=Cs(CS_ARCH_ARM,CS_MODE_ARM);md.skipdata=True;e=n if n>B else a+n*4
+def dis(a,n=40,t=False):
+    from capstone import Cs,CS_ARCH_ARM,CS_MODE_ARM,CS_MODE_THUMB
+    t=t or a%4==2 or own(a) in THUMB;md=Cs(CS_ARCH_ARM,CS_MODE_THUMB if t else CS_MODE_ARM);md.skipdata=True;e=n if n>B else a+n*4
     for i in md.disasm(code[a-B:e-B],a):
         x=''
         if '[pc' in i.op_str and (m:=re.search(r'\[pc(?:, #(-?\w+))?\]',i.op_str)):
-            t=i.address+8+int(m[1] or '0',0)
-            if B<=t<B+len(code)-3:x=' ; =%x'%w(t)
+            q=(i.address+4&~3 if t else i.address+8)+int(m[1] or '0',0)
+            if B<=q<B+len(code)-3:x=' ; =%x'%w(q)
         print('%x: %-8s %s%s%s'%(i.address,i.mnemonic,i.op_str,x,tag(i.address)))
 def path(a,depth):
     f=own(a);print('%x （関数 %x）%s%s'%(a,f,tag(a),near(f)));seen={f}
@@ -61,17 +76,24 @@ def path(a,depth):
             at=[c for c in cs if own(c)==g];print('  '*d+'← %x（%s）%s%s'%(g,' '.join('%x'%c for c in at[:3]),''.join(map(tag,at)),near(g)))
             if g not in seen and d<depth:seen.add(g);up(g,d+1)
     up(f,1)
+def info():
+    n=sum(1 for v in F.values() if v);print('%s %s 版%d  .text %x-%x .rodata %x- .data %x- 終わり %x'%(SEG['id'],SEG['source'],SEG['version'],B,TEXT,SEG['rodata'][0],SEG['data'][0],SEG['end']))
+    print('関数 %d（C あり %d）  記録 %d 件'%(len(F),n,sum(map(len,L.values()))))
+    print(open(GJ,encoding='utf-8').read().strip() if GAME else '初めてのゲーム。games/%s/game.json を作る（形はほかのゲームのを見る）'%SEG['id'])
 def main():
+    if sys.argv[1:]==['info']:return info()
     if len(sys.argv)<3:sys.exit(__doc__)
     c,v,r=sys.argv[1],sys.argv[2],sys.argv[3:];a=int(v,16) if re.fullmatch(r'(0x)?[0-9a-fA-F]+',v) else None
     if c=='path':path(a,int(r[0]) if r else 3)
-    elif c=='dis':n=r[0] if r else '40';dis(a,int(n,16) if len(n)>4 else int(n))
+    elif c=='dis':n=next((x for x in r if x!='t'),'40');dis(a,int(n,16) if len(n)>4 else int(n),'t' in r)
     elif c=='func':
-        f=own(a);n,s,e=F[f]
-        with open(D+'/'+n,'rb') as h:h.seek(s);print(re.sub(r'FUN_00([0-9a-f]{6})',lambda m:m[0]+(' /*%s*/'%tag(int(m[1],16)).strip() if int(m[1],16) in L else ''),h.read(e-s).decode()))
+        f=own(a)
+        if not F.get(f):print('この関数の C はまだ無い（decomp.sh で作る）。逆アセンブルを出す');i=bisect.bisect_right(K,f);return dis(f,min(K[i],f+0x300) if i<len(K) else f+0x100)
+        n,s,e=F[f]
+        with open(D+'/'+n,'rb') as h:h.seek(s);print(re.sub(r'FUN_([0-9a-f]{8})',lambda m:m[0]+(' /*%s*/'%tag(int(m[1],16)).strip() if int(m[1],16) in L else ''),h.read(e-s).decode()))
     elif c=='xref':print('呼ぶ:',' '.join('%x(%x)'%(own(x),x) for x in C.get(a,[])),'\n参照:',' '.join('%x'%x for x in words(a)))
     elif c=='find':
-        if a is not None:print('値:',' '.join('%x'%x for x in words(a)))
+        if a is not None and len(v)>=5:print('値:',' '.join('%x'%x for x in words(a)))
         for e in('utf-8','utf-16le'):
             for m in list(re.finditer(re.escape(v.encode(e)),code))[:20]:print(e,'%x'%(B+m.start()))
     elif c=='label':

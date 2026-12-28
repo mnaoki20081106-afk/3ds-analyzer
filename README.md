@@ -6,14 +6,20 @@
 - 元のプラグイン: [Yota-Plugin.3gx](https://github.com/Yota1430/Yota-Plugin.3gx) v2.7.0（作者: Yota1430）を改造した非公式の版です。この版の不具合を、元の作者に問い合わせないでください
 - 小さい日本語の文字と辞書: M+ BITMAP FONTS（森下浩司、自由に利用・改変・再配布できるフォント）の配布元のものです
 
-**ゲームのファイルを、このリポジトリに置かないでください。** 材料は非公開の 3ds-workspace の Release（タグ = タイトル ID）に置きます。
+**ゲームのファイルを、このリポジトリに置かないでください。** コミットして消しても、履歴に残ります。
+材料は非公開の [3ds-workspace](https://github.com/mnaoki20081106-afk/3ds-workspace) の Release（タグ = タイトル ID）に置きます。必要なファイルと置き方は、そこの README にあります。
 
 ## 解析
-やり方は [.claude/skills/re/SKILL.md](.claude/skills/re/SKILL.md) の 1 枚だけです。
+どの 3DS ゲームでも使えます。やり方は [.claude/skills/re/SKILL.md](.claude/skills/re/SKILL.md) の 1 枚だけです。
+
+```
+材料を 3ds-workspace に置く → 「<ゲーム名> の〇〇を作って」と頼む → 3DS で試す → 結果を伝える
+```
 
 | 場所 | 内容 |
 |---|---|
-| `tools/re/` | 解析・ビルド・実行エンジン。`labels.csv` は実機で通った場所、通らなかった場所の記録 |
+| `tools/re/` | 準備・解析・デコンパイル・ビルド・実行エンジン |
+| `games/<タイトル ID>/` | ゲームごとの決まり（`game.json`）と、実機で通った場所、通らなかった場所の記録（`labels.csv`） |
 | `tools/re/wheels/` | [unicorn](https://github.com/unicorn-engine/unicorn) 2.1.4（GPL-2.0）と [capstone](https://github.com/capstone-engine/capstone) 5.0.9（BSD）。PyPI の配布物のまま |
 | `tools/preview/` | メニューのプレビュー（アーティファクト）を作る |
 | `tools/patch_yota.py` `tools/publish.py` `tools/flick/` | Mana.3gx を作る、配信する |
