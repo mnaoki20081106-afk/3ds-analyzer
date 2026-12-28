@@ -1,2 +1,0 @@
-Source: https://github.com/spences10/claude-code-toolkit (commit 2c9542c), plugins/claude-workflow/skills/orchestration
-License: MIT, as declared for the claude-workflow plugin in the source repository (.claude-plugin/marketplace.json; it has no separate LICENSE file).

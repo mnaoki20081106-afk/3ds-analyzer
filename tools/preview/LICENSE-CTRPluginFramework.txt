@@ -1,0 +1,4 @@
+Copyright (c) The Pixellizer Group
+
+This software is licensed under the following terms:
+
