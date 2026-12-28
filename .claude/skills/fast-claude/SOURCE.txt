@@ -1,0 +1,1 @@
+https://github.com/leonardobissoli/fast-claude (19c3d4f) SKILL.md だけ。scripts は TypeScript / Python の編集フック用なので入れていない
