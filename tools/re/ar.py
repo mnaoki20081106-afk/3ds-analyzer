@@ -8,7 +8,8 @@
   ar.py check [名前]                    全部、または 1 つを確かめる   /   ar.py push   配信して届くまで待つ
 足せる物: --note "何をすると何が起きるか"（3DS の説明に出る）  --push（確かめて通ったら、そのまま配信）
 元の命令は dec.bin から取る。「元に戻す」も自動で作る。前の版が入ったままでも、新しい版に入れ替わる。
-asm の X.s: 「@ extern 名前 0x番地」でゲームの関数を使える。"""
+asm の X.s: 「@ extern 名前 0x番地」でゲームの関数を使える。
+X.c も使える（Thumb、-Oz。定数の表は置けない）。入りきらない時は section(".text2") に分けると、別の空き場所に置く。"""
 import hashlib,os,re,struct,subprocess,sys,tempfile,time
 HERE=os.path.dirname(os.path.abspath(__file__));ROOT=os.path.realpath(HERE+'/../..');sys.path.insert(0,HERE)
 from emu import Emu,GAME,SEG,BASE
@@ -176,25 +177,30 @@ def spot(a,move=False):                                  # フックを置ける
     i=next(Cs(CS_ARCH_ARM,CS_MODE_ARM).disasm(GAME[a-BASE:a-BASE+4],a),None)
     if not i:die('%x は命令として読めない'%a)
     if move and(orig(a)>>28==15 or re.search(r'\bpc\b',i.op_str) and not re.match(r'(pop|ldm)',i.mnemonic)):die('%x の命令「%s %s」は pc を使うので移せない。1〜2 個となりの命令で試す'%(a,i.mnemonic,i.op_str))
-def build(src,cave):
+CC='-march=armv6k -mfpu=vfpv2 -mthumb -Oz -ffreestanding -fno-exceptions -fno-unwind-tables -fno-jump-tables'.split()
+def build(src,cave,cave2=0x180000):                     # 2 つ目の値の '.text2' = 分けた部分の命令
     with tempfile.TemporaryDirectory() as t:
         run=lambda *c:subprocess.run(c,check=True,capture_output=True,text=True).stdout
         ext=['--defsym=%s=%s'%tuple(l.split()[2:4]) for l in open(src,encoding='utf-8') if l.startswith('@ extern ')]
         try:
-            run('clang','--target=armv6-none-eabi','-mfloat-abi=hard','-c',src,'-o',t+'/o');run('ld.lld','-e','0','-Ttext=%#x'%cave,*ext,t+'/o','-o',t+'/e')
+            run('clang','--target=armv6-none-eabi','-mfloat-abi=hard',*(CC if src.endswith('.c') else []),'-c',src,'-o',t+'/o');run('ld.lld','-e','0','-Ttext=%#x'%cave,'--section-start=.text2=%#x'%cave2,*ext,t+'/o','-o',t+'/e')
         except subprocess.CalledProcessError as x:die('アセンブルできない:\n'+x.stderr)
-        run('llvm-objcopy','-O','binary','-j','.text',t+'/e',t+'/b');b=open(t+'/b','rb').read();b+=bytes(-len(b)%4)
-        return struct.unpack('<%dI'%(len(b)//4),b),{l.split()[2]:int(l.split()[0],16) for l in run('llvm-nm',t+'/e').splitlines() if len(l.split())==3}
+        if re.search(r'\.(rodata|data|bss)\S*\s+0*[1-9a-f]',run('llvm-size','-A','-x',t+'/e').replace('0x','')):die('.text 以外の部分がある（定数の表や変数は置けない）')
+        def part(n):
+            run('llvm-objcopy','-O','binary','-j',n,t+'/e',t+'/b');b=open(t+'/b','rb').read();b+=bytes(-len(b)%4);return struct.unpack('<%dI'%(len(b)//4),b)
+        return part('.text'),{**{l.split()[2]:int(l.split()[0],16) for l in run('llvm-nm',t+'/e').splitlines() if len(l.split())==3},'.text2':part('.text2')}
 def asm(es,src,hooks,keys=(),extra=()):
-    n=len(build(src,0x100000)[0])*4+4;cave=space(es,n,no=extra);cnt=space(es,4,True,{*range(cave,cave+n,4),*extra});code,sy=build(src,cave+4)
+    x,y=build(src,0x100000);n=len(x)*4+4;n2=len(y['.text2'])*4;mine={v&~3 for w in(x,y['.text2']) for v in w};extra=[*extra]   # mine = コードの中の定数が指す場所（変数）
+    cave=space(es,n,no={*extra,*mine});busy={*range(cave,cave+n,4),*extra,*mine};cave2=space(es,n2,no=busy) if n2 else 0x180000;busy|={*range(cave2,cave2+n2,4)};cnt=space(es,4,True,busy);code,sy=build(src,cave+4,cave2)
+    if len(code)!=len(x) or len(sy['.text2'])*4!=n2:die('置く場所で大きさが変わった')
     hs=[]
     for a,s,k in hooks:
-        if s not in sy:die('%s に %s が無い'%(src,s))
+        if s not in sy or s=='.text2':die('%s に %s が無い'%(src,s))
         spot(a)
         hs.append((a,orig(a),(0xEB000000 if k else 0xEA000000)|(sy[s]-a-8>>2&0xffffff)))
-    st=int(hashlib.sha256(struct.pack('<%dI'%len(code),*code)).hexdigest()[:7],16)|0xf0000000   # 先頭の印 = 今の版が書けたか
+    st=int(hashlib.sha256(struct.pack('<%dI'%(len(code)+len(sy['.text2'])),*code,*sy['.text2'])).hexdigest()[:7],16)|0xf0000000   # 先頭の印 = 今の版が書けたか
     g=[L(0x50000000|a,o) for a,o,_ in hs]
-    on=g+[L(0x60000000|cave,st)]+[L(x,0) for x in extra]+[L(cave+4+4*i,w) for i,w in enumerate(code)]+[L(cnt,0),L(cave,st),END]
+    on=g+[L(0x60000000|cave,st)]+[L(x,0) for x in extra]+[L(cave+4+4*i,w) for i,w in enumerate(code)]+[L(cave2+4*i,w) for i,w in enumerate(sy['.text2'])]+[L(cnt,0),L(cave,st),END]
     on+=g+[L(0x50000000|cave,st),L(0xD9000000,cnt),L(0xD4000000,1),L(0xD6000000,cnt),END]        # 約 1 秒待つ（キャッシュ）
     on+=g+[L(0x50000000|cave,st),L(0x40000000|cnt,WAIT)]+[L(a,v) for a,_,v in hs]+[END]
     for m,a,v in keys:on+=[L(0x50000000|h,x) for h,_,x in hs]+[L(0xDD000000,m),L(a,v),END]
