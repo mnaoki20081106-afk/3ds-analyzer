@@ -131,6 +131,12 @@ D2000000 00000000
 | `reverse-engineering` | ゲームや 3gx の解析。ファイルの調査、Ghidra での書き出し、版どうしの比較 | [EncidXVII/claude-reverse-engineering-skill](https://github.com/EncidXVII/claude-reverse-engineering-skill) `c80130d`(Apache-2.0) |
 | `systematic-debugging` | コードが動かない時。直す前に原因を突き止める | [obra/superpowers](https://github.com/obra/superpowers) `522986d`(MIT) |
 | `verification-before-completion` | 「できた」と言う前に、確かめた証拠をそろえる | 同上 |
+| `dispatching-parallel-agents` | 独立した作業を、複数のサブエージェントに同時に任せる | 同上 |
+| `swarm-planner` | 依存関係つきの計画を作る | [am-will/swarms](https://github.com/am-will/swarms) `1102681`(MIT) |
+| `parallel-task` | その計画を、順番を守って並列で実行する | 同上 |
+| `super-swarm` | 独立した作業が大量にある時に、一気に並列で実行する | 同上 |
+
+並列作業の決まりは `CLAUDE.md` にあります。
 
 ## 新しい版を配信する手順
 1. `patch_yota.py` に変更を加える

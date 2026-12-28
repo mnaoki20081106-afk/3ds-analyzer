@@ -1,0 +1,2 @@
+Source: https://github.com/am-will/swarms (commit 1102681)
+License: MIT, as stated in the README of the source repository (it has no separate LICENSE file).
