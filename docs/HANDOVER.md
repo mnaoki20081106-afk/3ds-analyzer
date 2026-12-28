@@ -91,7 +91,7 @@ $G/bin/ghidra-analyzeHeadless <作業用> p -import dec.elf -processor ARM:LE:32
 
 ## 6. 道具箱を保存する
 
-`toolbox.tar.xz` を作り直し（ビルドの跡 `rel*`、`pylib`、`snack/gh*`、ログは入れない。1 ファイル 100MB まで）、3ds-workspace の `upload/00040000001C1800` ブランチに push する。手順は [README](../README.md#release-の作り方)。
+`toolbox.tar.xz` を作り直し（ビルドの跡 `rel*`、`pylib`、`snack/gh*`、ログは入れない。1 ファイル 100MB まで）、3ds-workspace の `upload/00040000001C1800` ブランチに push する。手順は [README](../README.md#release-の作り方)。手元に同じ名前の古いブランチが残っていると `--orphan` が失敗し、古い中身を push してしまうので、先に確かめる。push の後は Release の `digest` を手元の `sha256sum` と比べる。
 
 ## 7. 今の状態（2026-12-28、v1.0.152）
 
