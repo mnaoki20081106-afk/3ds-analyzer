@@ -65,14 +65,19 @@ __attribute__((used)) void see_steal(u32 c, u32 b) {
     if (p && W(p + 0x28) && C2(0x65E588, W(0x804CB8), p + 0x28) == c && W(p + 0x30) != b) hit(3);
 }
 
-static u32 quest_row(u32 quests) {       /* the first one that is not a story quest */
-    u32 row = W(quests + 0x10), n = H(quests + 0x1E);
+/* not a story quest: the highest level cleared one, or else the lowest level one */
+static u32 quest_row(u32 flags, u32 quests) {
+    u32 row = W(quests + 0x10), n = H(quests + 0x1E), best = 0;
+    int top = -100000;
     for (; row && n; n--, row += 0x70) {
-        u32 num = (u32)W(row + 8) << 10 >> 10;
+        u32 num = (u32)W(row + 8) << 10 >> 10, i = (u32)W(row + 0xC) << 4 >> 24;
         for (u32 d = 100 << 16; d >= 100; d >>= 1) if (num >= d) num -= d;    /* % 100 */
-        if (W(row) && num && (W(row + 0xC) << 4 >> 24) && W(row + 0x24)) return row;
+        if (!W(row) || !num || !i || !W(row + 0x24)) continue;
+        int lv = (u32)W(row + 0x10) << 22 >> 22;
+        if (!(B(flags + 0x1290 + (i >> 3)) >> (i & 7) & 1)) lv = ~lv;
+        if (lv > top) top = lv, best = row;
     }
-    return 0;
+    return best;
 }
 u32 town(u32 a) {
     struct State *s = S;
@@ -86,7 +91,7 @@ u32 town(u32 a) {
     if (!map || !move || !quest || !quests || !bt || W(bt) || !ph || (W(move) && W(move) != 3) || C1(0x473290, map) ||
         C0(0x3F39A8) || (W(W(0x804C7C) + 0x4E2C) >> 17 & 0xFF) || C1(0x3F04D0, 0x852EB369))
         return C1(0x3F8EAC, a);
-    u32 id = C1(0x4601D8, 0), m = C2(0x6F5118, map, &id), here = C2(0x65CEF4, map, map + 0x390BC), row = quest_row(quests);
+    u32 id = C1(0x4601D8, 0), m = C2(0x6F5118, map, &id), here = C2(0x65CEF4, map, map + 0x390BC), row = quest_row(obj(0x804CF0), quests);
     if (!m || !here || !row) return C1(0x3F8EAC, a);
     C2(0x122328, quest, W(row));
     C1(0x4623F8, row);
@@ -117,16 +122,9 @@ __attribute__((section(".text2"), noinline)) static u32 cast(struct Line *l, str
     ((void (*)(u32, struct Line *, struct Hit *, u32, u32 *))0x6F77D8)(W(0x804CB8) + 0x371A8, l, h, 16, &n);
     return n < 16 ? n : 16;
 }
-static u32 monster(u32 mgr) {            /* one of the quest's own table */
-    for (u32 o = 0x99A14; o >= 0x99A10; o -= 4) {
-        u32 p = W(mgr + o), k = p ? W(p + 0x10) : 0, t = k ? W(k + 0xC) : 0, n = k ? W(k + 0x18) >> 16 : 0;
-        if (!t || !n || n > 0x400) continue;
-        t += C1(0x1190A4, n) * 12;
-        u32 c = W(t + 4) & 0xFFFF, r = W(t + 8);
-        return r && c ? W(r + C1(0x1190A4, c) * 12) : 0;
-    }
-    return 0;
-}
+/* fixed list, the same as Snackworld.3gx: the quest's own table can be empty */
+asm(".text\n.p2align 2\nmonsters: .word 0x2E4B10B2,0x32EDEEE4,0x97351DE0,0x9C695ADD,0x24D53DB8,0x35E44638,0x2517578F,0x37A2F861\n");
+extern const u32 monsters[8];
 /* a floor 150-400 away, at about the same height */
 ARM static u32 place(const float *me, float *out, int rx, int rz) {
     struct Hit h[16];
@@ -142,14 +140,14 @@ ARM static u32 place(const float *me, float *out, int rx, int rz) {
     }
     return best < 80.f;
 }
-static void add(u32 sp, u32 mgr, u32 p) {
-    u32 empty = 0, alive = 0, i = 72, q = sp + 0x18 + 71 * 0x58, id;
+static void add(u32 sp, u32 p) {
+    u32 empty = 0, alive = 0, i = 72, q = sp + 0x18 + 71 * 0x58, id, slot = 0;
     for (; i--; q -= 0x58) {
-        if (!W(q)) empty = q;
-        else if (W(q) == NAME) alive++;
+        if (!W(q)) empty = q, slot = i;
+        else if (W(q) == NAME + i) alive++;
     }
     if (++S->clock < 40 || alive >= 6 || !(q = empty) || !W(0x804CB8)) return;
-    if (!(id = monster(mgr)) || !C1(0x3DCE6C, id)) return;
+    if (!C1(0x3DCE6C, id = monsters[C1(0x1190A4, 8)])) return;
     float at[3];
     if (!place((float *)(p + 0x34), at, C1(0x1190A4, 801) - 400, C1(0x1190A4, 801) - 400)) return;
     S->clock = 0;
@@ -162,14 +160,14 @@ static void add(u32 sp, u32 mgr, u32 p) {
     W(q + 0x34) = 0x40;
     for (i = 0; i < 3; i++) W(q + 0x38 + i * 4) = ((u32 *)at)[i];
     B(q + 8) = 3;
-    W(q) = NAME;
+    W(q) = NAME + slot;     /* the game finds a slot by its name: keep them different */
 }
 __attribute__((used)) void battle_step(u32 sp) {
     u32 mgr = sp - 0x8CB90, p;
     S->ask = 0;
     show();
     if (!(p = me())) return;
-    if (B(sp + 0x2258)) add(sp, mgr, p);
+    if (B(sp + 0x2258)) add(sp, p);
     for (u32 i = 0, o = mgr + 0x18160; i < 42; i++, o += 0xA70)
         if (o != p && H(o) != 0xFFFF && ((W(p + 0x28) && W(o + 0x28) == W(p + 0x28)) || (W(p + 0x30) && W(o + 0x30) == W(p + 0x30)))) hit(4);
 }
