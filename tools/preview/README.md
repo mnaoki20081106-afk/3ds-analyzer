@@ -68,3 +68,4 @@ python3 tools/preview/preview.py PLUGIN.3gx --source プラグインのリポジ
 - `render.js` の文字の描き方は [CTRPluginFramework](https://gitlab.com/thepixellizeross/ctrpluginframework) に合わせた（`LICENSE-CTRPluginFramework.txt`）。
 - フォントは Azahar に入っている代替フォント。欠けていた「ん」など17字は
   [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP)（SIL Open Font License 1.1）から補った。
+  L・R・ZL・ZRと左右スティックの記号（U+E050〜E055）は「?」になっていたので、自分で描いた。
