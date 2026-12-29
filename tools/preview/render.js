@@ -105,7 +105,7 @@ function makeRenderer(D, inflate) {
     return S;
   };
   R.icon = it => it.on && it.type === 'check' && it.icon === D.kinds.check?.icon ? D.kinds.on.icon : it.icon;
-  R.bottom = it => images[it ? it.bottom[it.note ? 1 : 0] : D.kinds.text.bottom[0]];
+  R.bottom = it => images[it ? it.bottom[it.note || it.keys ? 1 : 0] : D.kinds.text.bottom[0]];
 
   // ---- the note window (TextBox)
   R.lines = text => {
@@ -157,7 +157,7 @@ function makeRenderer(D, inflate) {
     for (let y = 0; y < bh; y++) S.px.set(w.px.subarray(y * bw, y * bw + bw), (by + y) * S.w + bx);
     const end = R.text(S, item.name, t.x, t.y, t.limit, t.color);
     if (n.line) line(S, n.line.x, n.line.y, Math.min(end - t.x, n.line.max), n.line.color);
-    const { T, at } = R.lines(item.note);
+    const { T, at } = R.lines(item.note + (item.keys || ''));
     const count = at.length + (at[at.length - 1] === null ? 0 : 1);
     let lines = Math.floor((bh - 10) / 16) - 1, bar = false;
     if (count - 1 <= lines) lines = count; else bar = true;

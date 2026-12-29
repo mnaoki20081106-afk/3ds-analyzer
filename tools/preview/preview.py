@@ -36,7 +36,7 @@ def bytes_of(s):
 class Menu:
     """the menu objects in the plugin's memory (MenuItem, MenuFolderImpl, MenuEntryImpl of CTRPF 0.5 - 0.8)"""
     NAME, FIRST, NOTE, FLAGS, TYPE, CONTAINER, ITEMS = 4, 28, 52, 80, 81, 84, 104
-    GAME, FUNC, EFLAGS = 92, 96, 124
+    GAME, FUNC, FULL, EFLAGS, HOTKEYS = 92, 96, 100, 124, 132
 
     def __init__(self, r):
         self.r, self.free = r, SCRATCH
@@ -94,6 +94,20 @@ class Menu:
             if fl & 1: node['on'] = 1
         return node
 
+    def add_keys(self, nodes):
+        """n['keys'] = what the plugin itself puts after the note of an entry with hotkeys (GetNote: "Hotkeys:" ...)"""
+        r, old = self.r, self.r.rd(self.root + self.ITEMS, 12)
+        for n in nodes:
+            if n['type'] == 'folder' or not HEAP <= r.r32(n['at'] + self.HOTKEYS) < HEAP + r.heap_size: continue
+            self.show(n['at'])
+            r.frames(4)
+            p, size = r.r32(n['at'] + self.FULL), r.r32(n['at'] + self.FULL + 4)
+            if not (HEAP <= p < HEAP + r.heap_size and size < 0x4000): continue
+            full = text_of(r.rd(p, size))
+            if full.startswith(n['note']) and len(full) > len(n['note']): n['keys'] = full[len(n['note']):]
+        r.wr(self.root + self.ITEMS, old)
+        r.frames(4)
+
     def show(self, *items):
         """make the root folder show these items (addresses)"""
         at = self.alloc(struct.pack(f'<{len(items)}I', *items))
@@ -149,7 +163,10 @@ class Cutter:
             yield n
             for k in n.get('items', ()): yield from walk(k)
         nodes = list(walk(tree))[1:]
-        used = {ord(c) for n in (tree, *nodes) for c in n['name'] + n['note']}
+        m.add_keys(nodes)
+        keyed = [(n['at'], r.r32(n['at'] + m.HOTKEYS)) for n in nodes if 'keys' in n]
+        for at, _ in keyed: r.w32(at + m.HOTKEYS, 0)                             # until the end: plain notes only
+        used = {ord(c) for n in (tree, *nodes) for c in n['name'] + n['note'] + n.get('keys', '')}
         glyphs = fork(self.harvest, used)
         out = dict(info=r.info, tid=f'{r.tid64:016X}', tree=tree, title=dict(), row=dict())
         img = self.images = []
@@ -175,6 +192,7 @@ class Cutter:
 
         # ---- the look of every item (icon) and the buttons that go with it, once without and once with a note
         def look(at):
+            if at in dict(keyed): r.w32(at + m.HOTKEYS, dict(keyed)[at])  # its button
             m.show(at)
             old = m.r.rd(at + m.NOTE, 8)
             m.r.w32(at + m.NOTE, m.nothing, 0)
@@ -182,6 +200,7 @@ class Cutter:
             m.r.w32(at + m.NOTE, m.nothing, 1)
             c = self.grab(True)
             m.r.wr(at + m.NOTE, old)
+            if at in dict(keyed): r.w32(at + m.HOTKEYS, 0)
             return a, b, c
         looks, reps, tops = {}, [], []
         def add(node, shots=None):
@@ -410,6 +429,7 @@ class Cutter:
         for n in nodes:
             r.wr(n['at'] + m.FLAGS, bytes([flags[n['at']]]))
             for o, b in zip((m.NAME, m.FIRST, m.NOTE), n.pop('old')): r.wr(n['at'] + o, b)
+        for at, v in keyed: r.w32(at + m.HOTKEYS, v)
         r.w32(m.root + m.NAME, m.alloc(title + b'\0'), len(title))
         self.out, self.nodes = out, nodes
         return out
@@ -578,13 +598,19 @@ def main():
     try:
         c = Cutter(a)
         if a.list:
+            tree, todo = c.m.tree(), []
+            def walk(n):
+                for k in n.get('items', ()): todo.append(k); walk(k)
+            walk(tree)
+            c.m.add_keys(todo)
             def show(n, path):
                 for k in n.get('items', ()):
                     name = re.sub(r'\x1b...|\x18', '', k['name'], flags=re.S)
                     print(f'{path}{name}  [{k["type"]}{"+gear" if k.get("gear") else ""}]')
-                    if k['note']: print('    ' + re.sub(r'\x1b...|\x18', '', k['note'], flags=re.S).rstrip().replace('\n', '\n    '))
+                    text = k['note'] + k.get('keys', '')
+                    if text: print('    ' + re.sub(r'\x1b...|\x18', '', text, flags=re.S).rstrip().replace('\n', '\n    '))
                     show(k, path + name + ' > ')
-            return show(c.m.tree(), '')
+            return show(tree, '')
         c.cut()
         if a.png:
             both = np.zeros((480, 400), np.uint16)

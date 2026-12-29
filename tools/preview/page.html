@@ -210,7 +210,7 @@ $('top').onclick = e => {
 $('bottom').onclick = e => {
   if (!ready) return;
   const [x, y] = spot(e, 320);
-  if (y > 28 && y < 58 && x > 88 && x < 118 && cur()?.note && D.note) { note = !note; scroll = 0; screens(); }
+  if (y > 28 && y < 58 && x > 88 && x < 118 && (cur()?.note || cur()?.keys) && D.note) { note = !note; scroll = 0; screens(); }
   else say('下画面で押せるのは、説明（i）ボタンだけです');
 };
 
@@ -307,7 +307,7 @@ function form() {
   <label for="name">名前<input id="name" value="${esc(plain(n.name))}"></label><p id="warn"></p>
   ${isNew && !n.items ? `<label for="type">種類<select id="type">${['check', 'gear', 'text'].map(t => `<option value="${t}"${t === n.type ? ' selected' : ''}>${{ check: 'チェック（ON/OFF）', gear: '歯車（押すと実行・設定）', text: '文字だけ' }[t]}</option>`).join('')}</select></label>` : ''}
   <label for="to">入れるフォルダ<select id="to">${folders.map(([k, depth]) => `<option value="${k.id}"${k === root ? ' selected' : ''}>${'　'.repeat(depth)}${esc(depth ? plain(k.name) : 'メインメニュー')}</option>`).join('')}</select></label>
-  <label for="note">説明文（iボタンで出る文）<textarea id="note" rows="3">${esc(plain(n.note))}</textarea></label>
+  <label for="note">説明文（iボタンで出る文）<textarea id="note" rows="3">${esc(plain(n.note))}</textarea></label>${n.keys ? `<p>このあとに自動で付く文: ${esc(plain(n.keys)).trim().replace(/\n+/g, " / ")}</p>` : ""}
   ${n.items ? '' : `<label for="ask">${isNew ? 'どんなコードか（Claudeへの依頼）' : '動作の修正・要望（Claudeへ）'}<textarea id="ask" rows="3" placeholder="${isNew ? '例: ONの間、所持金を99999999にする' : '例: OFFにしても戻らないので直して'}">${esc(n.ask || '')}</textarea></label>`}
   <div class="row"><button id="del">${isNew ? '追加をやめる' : 'この項目を消す'}</button>${isNew ? '' : '<button id="back">この項目の編集を戻す</button>'}</div>${title}`;
 }
