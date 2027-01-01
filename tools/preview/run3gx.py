@@ -6,6 +6,8 @@ two screens. The plugin's own code draws, so the pictures are the plugin's, not 
 """
 import ctypes, io, mmap, os, pickle, shutil, struct, sys, time
 import numpy as np
+try: import unicorn
+except ImportError: sys.path.append(os.path.join(os.environ.get('RE_HOME', os.path.expanduser('~/re')), 'lib'))   # setup.sh puts it there
 from unicorn import *
 from unicorn.arm_const import *
 
