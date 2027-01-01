@@ -92,6 +92,7 @@ python3 A/tools/re/ar.py asm   名前 X.s 42c580=入口 --note "…" --push   # 
 - 実機で落ちた写真が来たら PC・LR・FAR を見る。配信中のコードが原因なら、直した版をすぐ出すか `ar.py drop` で外す。
 
 ## 4. 3gx に入れる（持ち主が頼んだら）
+**新しいゲームの 3gx は 1 から書かない。** `new3gx.py new` で共通の 3gx（`A/template`）から作り、項目は `menu.json` に書いて `make`（書き方は `new3gx.py` を引数なしで）。どの 3gx にも要る直しは `A/template` に入れる。
 AR コードで効いた物を移す。手作りの UI は、ビルドしないと分からないので初めからこちら。
 1. `python3 A/tools/re/ship.py check <クローン>`（約 5 秒）: ビルド、配信中の版とのメニューの違い、説明文の点検。メニューが同じならプレビューは要らない。
 2. `emu.py`（`plugin=True`）で変えた所だけ 1 本。

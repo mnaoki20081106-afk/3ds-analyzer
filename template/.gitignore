@@ -1,0 +1,6 @@
+Build/
+*.elf
+*.3gx
+latest.txt
+!dist/**/*.3gx
+__pycache__/

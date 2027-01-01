@@ -29,6 +29,7 @@
 | 場所 | 内容 |
 |---|---|
 | `tools/re/` | 準備・解析・デコンパイル・AR コード（`ar.py`）・ビルド・実行エンジン |
+| `template/` | どのゲームでも使う共通部分だけの 3gx。新しいゲームの 3gx はここから `tools/re/new3gx.py` で作る。Snackworld.3gx から切り出した物で、ライセンスは中の `THIRD_PARTY_*` |
 | `cheats/` | 3DS に配信する AR コード。`src/` はアセンブラのソース |
 | `games/<タイトル ID>/` | ゲームごとの決まり（`game.json`）と、実機で通った場所、通らなかった場所の記録（`labels.csv`） |
 | `tools/re/wheels/` | [unicorn](https://github.com/unicorn-engine/unicorn) 2.1.4（GPL-2.0）と [capstone](https://github.com/capstone-engine/capstone) 5.0.9（BSD）。PyPI の配布物のまま |

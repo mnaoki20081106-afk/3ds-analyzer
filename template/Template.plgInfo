@@ -1,0 +1,20 @@
+Author: Template
+
+Version: # Plugin version
+    Major: 1
+    Minor: 0
+    Revision: 0
+
+Targets: # 0 = どのゲームでも
+    - 0x0
+
+Title: Template.3gx
+
+Summary: どのゲームでも使う共通部分だけの 3gx
+
+Description: |
+  どのゲームでも使う共通部分だけの 3gx
+
+Compatibility: Any
+
+MemorySize: 5MiB
