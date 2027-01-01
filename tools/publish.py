@@ -6,11 +6,13 @@ usage: publish.py original-2.7.0.3gx MINOR "notes (shown on the console)" [JPDic
 Writes dist/vX/Mana.3gx, dist/latest and dist/releases (newest 10), in the JSON format
 of the GitHub releases API that the plugin reads. Commit and push everything together.
 """
-import datetime, hashlib, json, os, shutil, subprocess, sys
+import datetime, hashlib, json, os, re, shutil, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 dist = os.path.join(here, '..', 'dist')
-repo = os.environ.get('REPO', 'mnaoki20081106-afk/3ds-analyzer')
+origin = subprocess.run(['git', '-C', here, 'remote', 'get-url', 'origin'], capture_output=True, text=True).stdout.strip()
+repo = os.environ.get('REPO') or '/'.join(re.split('[/:]', re.sub(r'(\.git)?/?$', '', origin))[-2:])
+if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo): raise SystemExit('origin が分からない。REPO=持ち主/リポジトリ を付ける')
 raw = f'https://raw.githubusercontent.com/{repo}/HEAD/dist'
 orig, minor, notes = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 tag = f'v2.{minor}.0'

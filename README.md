@@ -35,6 +35,8 @@
 | `tools/preview/` | メニューのプレビュー（アーティファクト）を作る |
 | `tools/patch_yota.py` `tools/publish.py` `tools/flick/` | Mana.3gx を作る、配信する |
 
+解析だけなら、`dist/` を取らない軽い clone で足ります（99MB → 36MB。`ar.py push` も使えます）: `git clone --filter=blob:none --sparse https://github.com/mnaoki20081106-afk/3ds-analyzer && git -C 3ds-analyzer sparse-checkout set .claude cheats games tools`
+
 ## ARコードの配信
 `cheats/<タイトル ID>.txt` を既定のブランチにプッシュすると、プラグインの「GitHubからARコードを取り込む」で取り込めます。
 今のコードはバックアップされ、ファイルごと入れ替わります(追加ではありません)。

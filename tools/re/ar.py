@@ -15,7 +15,7 @@ HERE=os.path.dirname(os.path.abspath(__file__));ROOT=os.path.realpath(HERE+'/../
 from emu import Emu,GAME,SEG,BASE
 from unicorn import UcError
 from unicorn.arm_const import *
-REPO='mnaoki20081106-afk/3ds-analyzer';REL='cheats/%s.txt'%SEG['id'];PATH=ROOT+'/'+REL
+REPO=re.search(r'([^/:]+/[^/]+?)(\.git)?/?$',subprocess.run(['git','-C',ROOT,'remote','get-url','origin'],capture_output=True,text=True).stdout.strip() or '-/-')[1];REL='cheats/%s.txt'%SEG['id'];PATH=ROOT+'/'+REL
 TEST,BACK='テスト中','を元に戻す';END='D2000000 00000000';WAIT=60;FILL=0x90202204   # 上画面の塗りつぶし。物理番地 0x10202204 | 1<<31（CTRPF と同じ）。頭のビットが無いと実機で落ちる
 L=lambda a,b:'%08X %08X'%(a&0xffffffff,b&0xffffffff)
 orig=lambda a:struct.unpack_from('<I',GAME,a-BASE)[0] if BASE<=a<=BASE+len(GAME)-4 else sys.exit('× %x はゲームのコードの外'%a)
