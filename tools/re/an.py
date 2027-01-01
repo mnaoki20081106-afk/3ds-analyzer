@@ -4,12 +4,13 @@
   func・path・xref は番地をいくつでも並べてよい。まとめると約 10 倍速い（1 個ずつ起動しない）
   an.py path 42c580 [段数]   呼び出し元を上へたどる。labels.csv の実機の記録も出す ← 直す前に必ず
   an.py func 42c580 [番地…]  短くした C（u4 = undefined4、p1 = param_1、F_ = 関数、D_ = データ）。raw = 元のまま
+                             200 行を超える関数は要約（呼ぶ関数・文字列・分岐と行番号）。120-260 = その行だけ、all = 全文
   an.py dis 42c580 [行数|終わりの番地] [t]   t = Thumb
   an.py xref 5d4804          呼び出し元、参照
   an.py field d14 [r]        構造体の +0xd14 に書く命令を関数ごとに（r = 読む命令）。書いた値が戻される時に使う
-  an.py find 宝箱            関数の名前（names.csv = 静的解析のメモとゲーム内の名前。実機の証拠ではない）、文字列
+  an.py find 宝箱            関数の名前（names.csv = 静的解析のメモとゲーム内の名前。実機の証拠ではない）、文字列とそれを使う関数
   an.py find ac212687 | find "文字列"
-  an.py label 42c580 通る|通らない|効果なし|未確認 名前 [メモ]   分かった事を 1 行残す
+  an.py label 42c580 通る|通らない|効果なし|未確認 名前 [メモ]   分かった事を 1 行残す。番地だけなら、その番地の記録を全部出す
 """
 import bisect,csv,json,os,pickle,re,struct,sys
 HERE=os.path.dirname(os.path.abspath(__file__));D=os.path.realpath(os.path.join(os.environ.get('RE_HOME',os.path.expanduser('~/re')),os.environ.get('GAME','current')))
@@ -67,10 +68,12 @@ def words(v):
     while (i:=code.find(b,i+1))>=0:
         if i%4==0:o.append(B+i)
     return o
-def tag(a):return name(a)+''.join('  [%s] %s %s'%(r[1],r[0],r[2]) for r in L.get(a,[]))
-def near(f):  # 関数の中の記録
+def tag(a):                                               # 記録は最新の 1 件。古い物は件数と結果だけ
+    v=L.get(a,[]);o=v[:-1]
+    return name(a)+''.join('  [%s] %s %s'%(r[1],r[0],r[2]) for r in v[-1:])+('（旧 %d 件: %s）'%(len(o),' '.join(dict.fromkeys(r[1] for r in o))) if o else '')
+def near(f,skip=()):  # 関数の中の記録
     e=K[bisect.bisect_right(K,f)] if bisect.bisect_right(K,f)<len(K) else f+4
-    return ''.join('\n%s    %x%s'%('',a,tag(a)) for a in sorted(L) if f<=a<e)
+    return ''.join('\n%s    %x%s'%('',a,tag(a)) for a in sorted(L) if f<=a<e and a not in skip)
 def dis(a,n=40,t=False):
     from capstone import Cs,CS_ARCH_ARM,CS_MODE_ARM,CS_MODE_THUMB
     t=t or a%4==2 or own(a) in THUMB;md=Cs(CS_ARCH_ARM,CS_MODE_THUMB if t else CS_MODE_ARM);md.skipdata=True;e=n if n>B else a+n*4
@@ -81,13 +84,13 @@ def dis(a,n=40,t=False):
             if B<=q<B+len(code)-3:x=' ; =%x'%w(q)
         print('%x: %s %s%s%s'%(i.address,i.mnemonic,i.op_str,x,tag(i.address)))
 def path(a,depth):
-    f=own(a);print('%x （関数 %x）%s%s'%(a,f,tag(a),near(f)));seen={f}
+    f=own(a);print('%x （関数 %x%s）%s%s'%(a,f,'' if a==f else name(f),tag(a),near(f,(a,))));seen={f}
     def up(f,d):
         cs=C.get(f,[]);p=words(f)
         if p:print('  '*d+'← 表やポインタから: '+' '.join('%x'%x for x in p[:6]))
         if not cs and not p:print('  '*d+'← 呼ぶ所が無い（使われていない関数か、途中の番地）')
         for g in sorted({own(c) for c in cs})[:12]:
-            at=[c for c in cs if own(c)==g];print('  '*d+'← %x（%s）%s%s'%(g,' '.join('%x'%c for c in at[:3]),''.join(map(tag,at)),near(g)))
+            at=[c for c in cs if own(c)==g];print('  '*d+'← %x%s（%s）%s%s'%(g,'' if g in L else name(g),' '.join('%x'%c for c in at[:3]),''.join(map(tag,at)),near(g)))
             if g not in seen and d<depth:seen.add(g);up(g,d+1)
     up(f,1)
 def field(n,rd=False):
@@ -127,11 +130,26 @@ def thin(t):
     t='\n'.join(o)
     for a,b in SHORT:t=re.sub(a,b,t)
     return t
+def brief(t,f,lim=40):
+    """長い関数の要約。行番号は「func 番地 120-260」でそのまま使える"""
+    l=t.split('\n');C_={};S={};B_=[]
+    for i,x in enumerate(l,1):
+        for m in re.finditer(r'\b(F_[0-9a-f]{6})\(',x):
+            if i>2:C_.setdefault(m[1],[]).append(i)
+        for m in re.finditer(r'"(?:[^"\\]|\\.)*"|\bs_\w+',x):S.setdefault(m[0][:60],[]).append(i)
+        if re.match(r' {0,2}(if|while|for|do|switch|case|return|else)\b',x):B_.append('%d:%s'%(i,x[:76]))
+    ln=lambda v:','.join(map(str,v[:4]))+('…%d'%len(v) if len(v)>4 else '')
+    o=['要約: %x 全 %d 行（%d 字）。本文は func %x 120-260 のように行で、全文は all'%(f,len(l),len(t),f),l[1]]
+    cs=sorted(C_.items(),key=lambda x:(int(x[0][2:],16) not in NM and int(x[0][2:],16) not in L,x[1][0]))   # 名前か記録のある物を先に
+    k=[c+(tag(a)[:50] if (a:=int(c[2:],16)) in NM or a in L else '')+' '+ln(v) for c,v in cs]
+    o+=['呼ぶ関数 %d 個（行）: '%len(cs)+' / '.join(k[:lim])+(' … ほか %d'%(len(k)-lim) if len(k)>lim else '')]
+    if S:o+=['文字列: '+' / '.join('%s %s'%(s,ln(v)) for s,v in list(S.items())[:lim])+(' … ほか %d'%(len(S)-lim) if len(S)>lim else '')]
+    return '\n'.join(o+['外側の分岐 %d 個:'%len(B_)]+B_[:lim]+(['… ほか %d'%(len(B_)-lim)] if len(B_)>lim else []))
 def main():
     if sys.argv[1:]==['info']:return info()
     if len(sys.argv)<3:sys.exit(__doc__)
     if sys.argv[1] in('func','path','xref'):              # 番地を並べた時は 1 つずつ
-        A=[x for x in sys.argv[2:] if x!='raw'];rw=['raw'] if 'raw' in sys.argv else [];d=[A.pop()] if sys.argv[1]=='path' and len(A)>1 and len(A[-1])<3 else []
+        o=lambda x:x in('raw','all') or re.fullmatch(r'\d+-\d+',x);A=[x for x in sys.argv[2:] if not o(x)];rw=[x for x in sys.argv[2:] if o(x)];d=[A.pop()] if sys.argv[1]=='path' and len(A)>1 and len(A[-1])<3 else []
         if len(A)>1:
             for x in A:
                 print('=== '+x)
@@ -149,7 +167,11 @@ def one(v):
         if not F.get(f):print('この関数の C はまだ無い（decomp.sh で作る）。逆アセンブルを出す');i=bisect.bisect_right(K,f);return dis(f,min(K[i],f+0x300) if i<len(K) else f+0x100)
         n,s,e=F[f]
         with open(D+'/'+n,'rb') as h:h.seek(s);t=h.read(e-s).decode()
-        if 'raw' not in r:t=thin(t)
+        if 'raw' not in r:
+            t=thin(t)
+            g=next((x for x in r if '-' in x),None)
+            if g:i,j=map(int,g.split('-'));t='\n'.join(t.split('\n')[max(i,1)-1:j])
+            elif 'all' not in r and t.count('\n')>=200:return print(brief(t,f))
         seen=set()
         def nm(m):                                        # 名前と実機の記録は、最初に出た所だけに付ける
             a=int(m[1],16)
@@ -157,17 +179,23 @@ def one(v):
             seen.add(a);return m[0]+'/*%s*/'%tag(a).strip()
         print(re.sub(r'(?:FUN_00|F_)([0-9a-f]{6})\b',nm,t))
     elif c=='field':field(a,'r' in r)
-    elif c=='xref':print('呼ぶ:',' '.join('%x(%x)'%(own(x),x) for x in C.get(a,[])),'\n参照:',' '.join('%x'%x for x in words(a)))
+    elif c=='xref':print('呼ぶ:',' '.join('%x(%x)'%(own(x),x) for x in C.get(a,[])),'\n参照:',' '.join('%x'%x+('(%x%s)'%(own(x),name(own(x))) if x<TEXT else '') for x in words(a)))
     elif c=='find':
         if a is not None and len(v)>=5:print('値:',' '.join('%x'%x for x in words(a)))
         for x in NM:
             if v.lower() in NM[x].lower():print('名前: %x%s'%(x,tag(x)))
         for e in('utf-8','utf-16le'):
-            for m in list(re.finditer(re.escape(v.encode(e)),code))[:20]:print(e,'%x'%(B+m.start()))
+            for m in list(re.finditer(re.escape(v.encode(e)),code))[:20]:
+                if e!='utf-8':print(e,'%x'%(B+m.start()));continue
+                s=m.start();inn=B+s<TEXT                       # 短い文字列は、使う関数のすぐ後ろ（.text の中）にある
+                while s and(0x20<code[s-1]<0x7f if inn else code[s-1]):s-=1
+                u=[own(B+s)] if inn else sorted({own(x) for x in words(B+s) if x<TEXT})
+                print('%x "%s"'%(B+s,code[s:code.find(b'\0',s)][:60].decode('utf-8','replace')),'← '+' '.join('%x%s'%(x,name(x)) for x in u[:6]) if u else '')
     elif c=='starts':                                     # decomp.sh が使う
         ws=struct.unpack('<%dI'%((TEXT-B)//4),code[:(TEXT-B)//4*4]);bl={t for t,x in C.items() if any(w(y)>>24==0xeb for y in x)}
         open(v,'w').write(''.join('%x\n'%x for x in sorted(starts(ws,bl)) if x not in THUMB))
     elif c=='label':
+        if a is not None and not r:return print('\n'.join('%x [%s] %s %s'%(a,x[1],x[0],x[2]) for x in L.get(a,[])) or '記録は無い')
         if len(r)<2 or r[0] not in ST:sys.exit(__doc__)
         csv.writer(open(LAB,'a',encoding='utf-8',newline=''),lineterminator='\n').writerow(['%06x'%a,r[1],r[0],' '.join(r[2:])])
     else:sys.exit(__doc__)
