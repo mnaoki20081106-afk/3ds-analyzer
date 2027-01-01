@@ -505,7 +505,7 @@ namespace CTRPluginFramework
             mcuOk = R_SUCCEEDED(mcuHwcInit());
             ptmOk = R_SUCCEEDED(ptmuInit());
         }
-        const Color white = GamingColor ? *GamingColor : Color::White, cyan(80, 220, 255), black(0, 0, 0);
+        const Color white = GamingColor ? *GamingColor : Color::White, black(0, 0, 0);   // 白はゲーミングの間その色になる
 
         // 上のバー
         Renderer::DrawRect(0, 0, 400, 19, black);
@@ -527,10 +527,10 @@ namespace CTRPluginFramework
             if (pct > 100) pct = 100;
             y = 2;
             if (charging)
-                Renderer::DrawSysString("充電中", 262, y, 310, cyan);
+                Renderer::DrawSysString("充電中", 262, y, 310, white);
             Renderer::DrawRect(312, 4, 34, 11, white, false);
             Renderer::DrawRect(346, 7, 2, 5, white);
-            Renderer::DrawRect(314, 6, (30 * pct) / 100, 7, cyan);
+            Renderer::DrawRect(314, 6, (30 * pct) / 100, 7, white);
             y = 2;
             Renderer::DrawSysString(Utils::Format("%d%%", pct).c_str(), 352, y, 398, white);
         }
