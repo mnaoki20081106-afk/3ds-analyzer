@@ -10,6 +10,7 @@
   an.py field d14 [r]        構造体の +0xd14 に書く命令を関数ごとに（r = 読む命令）。書いた値が戻される時に使う
   an.py find 宝箱            関数の名前（names.csv = 静的解析のメモとゲーム内の名前。実機の証拠ではない）、文字列とそれを使う関数
   an.py feat 壁貫通          もう作った機能: ソースの行、仕掛ける番地と元の命令、記録、メモの節、前の版 ← 直す・足す時は最初に
+  seed.py 集.txt 何か.3gx    配布されている AR コード集・3gx を種として読む（別の道具。引数なしで使い方）
   an.py find ac212687 | find "文字列"
   an.py label 42c580 通る|通らない|効果なし|未確認 名前 [メモ]   分かった事を 1 行残す。番地だけなら、その番地の記録を全部出す
 """
@@ -60,7 +61,7 @@ F,K,C,THUMB=index();L=labels()
 GJ=os.path.join(os.path.dirname(LAB),'game.json');GAME=json.load(open(GJ,encoding='utf-8')) if os.path.exists(GJ) else {}
 if L and GAME.get('version') not in(None,SEG['version']):   # 記録の番地は、その版だけの物
     print('注意: 記録は版 %s の番地。今のコードは版 %s なので使わない'%(GAME['version'],SEG['version']),file=sys.stderr);L={}
-NP=LAB[:-10]+'names.csv';NM={int(r[0],16):r[1] for r in csv.reader(open(NP,encoding='utf-8')) if r[0]!='addr'} if os.path.exists(NP) and not(GAME.get('version') not in(None,SEG['version'])) else {}
+NP=LAB[:-10]+'names.csv';NM={int(r[0],16):('候補? ' if r[2:] and r[2][:2]=='候補' else '')+r[1] for r in csv.reader(open(NP,encoding='utf-8')) if r[0]!='addr'} if os.path.exists(NP) and not(GAME.get('version') not in(None,SEG['version'])) else {}
 def name(a):return ' 「%s」'%NM[a] if a in NM else ''
 def own(a):
     i=bisect.bisect_right(K,a)-1;return K[i] if i>=0 else a
