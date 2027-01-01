@@ -4,6 +4,7 @@
 # 中身が変わったファイルだけ写すので、変えた所だけコンパイルされる。出力は $RE_HOME/current/build
 set -euo pipefail
 D=${RE_HOME:-$HOME/re}; R=$(realpath "${1:?プラグインのリポジトリ}"); W=$(realpath "$D/current")/build; mkdir -p "$W"
+[ -n "${NOSRC:-}" ] || ln -sfn "$R" "$W/../src"     # an.py feat が読むクローン
 if [ ! -d "$D/devkitpro" ]; then   # ビルドの道具を 1 回だけ取り出す。以後 docker は使わない
   P=; docker info >/dev/null 2>&1 || { dockerd > "$D/dockerd.log" 2>&1 & P=$!; for i in $(seq 80); do docker info >/dev/null 2>&1 && break; sleep .25; done; }
   C=$(docker create pablomk7/libctrpf:0.7.4 2>/dev/null); docker cp "$C":/opt/devkitpro "$D/dkp.tmp" >/dev/null 2>&1; docker rm "$C" >/dev/null

@@ -9,6 +9,7 @@
   an.py xref 5d4804          呼び出し元、参照
   an.py field d14 [r]        構造体の +0xd14 に書く命令を関数ごとに（r = 読む命令）。書いた値が戻される時に使う
   an.py find 宝箱            関数の名前（names.csv = 静的解析のメモとゲーム内の名前。実機の証拠ではない）、文字列とそれを使う関数
+  an.py feat 壁貫通          もう作った機能: ソースの行、仕掛ける番地と元の命令、記録、メモの節、前の版 ← 直す・足す時は最初に
   an.py find ac212687 | find "文字列"
   an.py label 42c580 通る|通らない|効果なし|未確認 名前 [メモ]   分かった事を 1 行残す。番地だけなら、その番地の記録を全部出す
 """
@@ -148,6 +149,8 @@ def brief(t,f,lim=40):
 def main():
     if sys.argv[1:]==['info']:return info()
     if len(sys.argv)<3:sys.exit(__doc__)
+    if sys.argv[1]=='feat':
+        sys.modules['an']=sys.modules['__main__'];import feat;return feat.feat(sys.argv[2])
     if sys.argv[1] in('func','path','xref'):              # 番地を並べた時は 1 つずつ
         o=lambda x:x in('raw','all') or re.fullmatch(r'\d+-\d+',x);A=[x for x in sys.argv[2:] if not o(x)];rw=[x for x in sys.argv[2:] if o(x)];d=[A.pop()] if sys.argv[1]=='path' and len(A)>1 and len(A[-1])<3 else []
         if len(A)>1:
