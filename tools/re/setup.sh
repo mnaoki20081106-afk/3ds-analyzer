@@ -25,7 +25,7 @@ else
   if [ ! -f "$G/all.c" ] && [ ! -f "$G/all.c.xz" ] && grep -q '^toolbox.tar.xz' "$G/.release"; then   # 前の形で保存した物
     bash "$H/get.sh" "$ID" toolbox.tar.xz; tar xJf "$G/toolbox.tar.xz" -C "$G" --strip-components=2 ./snack/all.c; rm "$G/toolbox.tar.xz"; fi
 fi
-rm -f "$G/index.pkl"
+rm -f "$G/index.pkl" "$G/ptr.pkl"
 python3 "$H/prep.py" "$G" "$ID"
 [ -f "$G/all.c" ] || PATH=$PATH:/nix/var/nix/profiles/default/bin has nix-store || no "nix" "デコンパイル（decomp.sh が Ghidra を取るのに使う）"
 [ "${GAME:-$ID}" = "$ID" ] || echo "注意: GAME=$GAME が付いている。道具は $ID ではなく $GAME を見る"

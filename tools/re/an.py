@@ -85,11 +85,54 @@ def dis(a,n=40,t=False):
             q=(i.address+4&~3 if t else i.address+8)+int(m[1] or '0',0)
             if B<=q<B+len(code)-3:x=' ; =%x'%w(q)
         print('%x: %s %s%s%s'%(i.address,i.mnemonic,i.op_str,x,tag(i.address)))
+def consts():
+    """命令の中の定数で、データの番地を指す物 → [定数の場所]"""
+    p=D+'/ptr.pkl'
+    if os.path.exists(p):return pickle.load(open(p,'rb'))
+    P={}
+    for i,v in enumerate(struct.unpack('<%dI'%((TEXT-B)//4),code[:(TEXT-B)//4*4])):
+        if TEXT<=v<SEG['end']:P.setdefault(v,[]).append(B+i*4)
+    pickle.dump(P,open(p,'wb'));return P
+PTR=None
+def table(a):
+    """関数の番地が並ぶ表の中の a → (表の始まり, 使う所, 呼ぶ表か)。使う所 = (命令, 関数, 種類)。呼 = 番号で選んで飛ぶ、作 = 物に表を付けるだけ、? = どちらか決められない"""
+    global PTR
+    PTR=PTR or consts();s=a
+    while s not in PTR:
+        s-=4
+        if s<TEXT or a-s>0x400 or not((v:=w(s))==0 or v in F):return None
+    u=[]
+    for x in PTR[s]:
+        f=own(x);call='?'
+        for i in range(max(f,x-0x1000),x,4):
+            v=w(i)
+            if v&0x0f7f0000!=0x051f0000 or i+8+(v&0xfff)*(1 if v>>23&1 else -1)!=x:continue
+            r=v>>12&15                                     # 表[番号] を読んで飛ぶ: ldr X,[r,Y,lsl #2]
+            for j in range(i+4,min(i+0x30,TEXT),4):
+                y=w(j)
+                if y&0x0e500ff0==0x06100100 and y>>16&15==r or y&0x0fe00ff0==0x00800100 and y>>16&15==r:call='呼';break
+                if y&0x0f700000==0x05000000 and y>>12&15==r or y&0x0fd00000==0x08800000 and y>>r&1 and y>>16&15!=r:call='作';break
+                if y>>26&3==1 and y>>12&15==r and y>>20&1:break      # 別の値で上書き
+            u.append((i,f,call))
+    return (s,u) if u else None
 def path(a,depth):
     f=own(a);print('%x （関数 %x%s）%s%s'%(a,f,'' if a==f else name(f),tag(a),near(f,(a,))));seen={f}
     def up(f,d):
         cs=C.get(f,[]);p=words(f)
-        if p:print('  '*d+'← 表やポインタから: '+' '.join('%x'%x for x in p[:6]))
+        k={}
+        for x in p:
+            q=table(x) if x>=TEXT else None
+            k.setdefault((q[0],tuple(q[1])) if q else None,[]).append(x)
+        n=[x for x in k.get(None,[]) if x>=TEXT];g={}
+        for x in k.get(None,[]):
+            if x<TEXT:g.setdefault(own(x),[]).append(x)
+        if n:print('  '*d+'← 表やポインタから: '+' '.join('%x'%x for x in n[:6]))
+        if g:print('  '*d+'← 番地を値として使う所（渡すか登録するだけ。呼ぶのは渡した先）: '+' '.join('%x%s'%(f,name(f)) for f in list(g)[:6]))
+        for (s,u),xs in [x for x in k.items() if x[0]][:6]:
+            c=[x for x in u if x[2]=='呼'];h=[x for x in u if x[2]!='呼'];print('  '*d+'← 表 %x の %s 番目。'%(s,' '.join('%d'%((x-s)//4) for x in xs[:4]))+('番号で選んで呼ぶ所:' if c else ('この表を物に付ける所（作る所。呼ぶ所ではない）: ' if all(x[2]=='作' for x in h) else 'この表を読む所（呼ぶ所かは dis で見る）: ')+' '.join('%x%s（%x）'%(f,name(f),i) for i,f,_ in h[:3])))
+            for i,f,_ in c[:3]:
+                print('  '*(d+1)+'← %x%s（%x）%s'%(f,name(f),i,near(f)))
+                if f not in seen and d+1<depth:seen.add(f);up(f,d+2)
         if not cs and not p:print('  '*d+'← 呼ぶ所が無い（使われていない関数か、途中の番地）')
         for g in sorted({own(c) for c in cs})[:12]:
             at=[c for c in cs if own(c)==g];print('  '*d+'← %x%s（%s）%s%s'%(g,'' if g in L else name(g),' '.join('%x'%c for c in at[:3]),''.join(map(tag,at)),near(g)))
