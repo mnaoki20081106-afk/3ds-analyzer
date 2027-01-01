@@ -7,6 +7,7 @@
 menu.json の menu = 項目の並び。{"folder":"名前","items":[…]} か、{"name":"…","note":"…"} に次のどれか 1 つ
   "patch":["2B5CA0=E24D301C",…]      ON で書き換え、OFF で戻す。元の命令は dec.bin から取り、実機で違えば何もしない
   "hook":{"at":"48DC88","cave":"792600","body":["E3A00000",…]}   at の命令を BL に替え、空き場所（cave。材料で 0 の所だけ）に置いた処理へ飛ばす。body は戻る命令で終わらせる
+         処理か飛ぶ場所が 2 つ以上なら {"caves":{"6EB840":["E59FC008",…],…},"sites":["551E24=EA066685",…]}（sites は書き換える命令そのまま）
   "value":{"addr":"804C7C","type":"u32","min":0,"max":9999}   歯車で数字を入れ、ON の間その値にする。type = u8 u16 u32 float。"at":["A68"] でポインタの先。入れた数字は残る
           数字の代わりに "list":[["宝箱","1"],…]（番号は 16 進）か "list":"items.csv"（data/ に置く。番号16進,分類,名前,印,よみ,…）で、検索つきの一覧から選ぶ
   "func":"名前"                      毎フレーム呼ぶ関数を自分で書く。Sources/<好きな名前>.cpp の namespace SW に void 名前(MenuEntry *)。"gear":"名前" で歯車も
@@ -60,10 +61,14 @@ def menu(J):
         if k==['patch']:
             w=[[int(y,16) for y in x.split('=')] for x in e['patch']];P.append('static Patch p%d{{%s}};'%(i,', '.join('{0x%08X, 0x%08X, 0x%08X}'%(a,word(J,a),b) for a,b in w)));x='MakePatch(%s, p%d, %s)'%(q(e['name']),i,nt)
         elif k==['hook']:
-            h=e['hook'];at,cv=int(h['at'],16),int(h['cave'],16);b=[int(x,16) for x in h['body']]
-            if any(word(J,cv+4*n) for n in range(len(b))):die('%s: cave %x からの %d 語は空いていない'%(e['name'],cv,len(b)))
-            if any(cv<x+4*l and x<cv+4*len(b) for x,l in used):die('%s: cave がほかの項目と重なる'%e['name'])
-            used.append((cv,len(b)));w=['{0x%08X, 0, 0x%08X, true}'%(cv+4*n,x) for n,x in enumerate(b)]+['{0x%08X, 0x%08X, 0x%08X}'%(at,word(J,at),0xeb000000|(cv-at-8>>2)&0xffffff)]
+            h=e['hook'];C=h.get('caves') or {h['cave']:h['body']};w=[];S=[]                       # caves + sites = 処理が複数、飛ぶ場所が複数
+            for c,b in C.items():
+                cv=int(c,16);b=[int(x,16) for x in b]
+                if any(word(J,cv+4*n) for n in range(len(b))):die('%s: cave %x からの %d 語は空いていない'%(e['name'],cv,len(b)))
+                if any(cv<x+4*l and x<cv+4*len(b) for x,l in used):die('%s: cave がほかの項目と重なる'%e['name'])
+                used.append((cv,len(b)));w+=['{0x%08X, 0, 0x%08X, true}'%(cv+4*n,x) for n,x in enumerate(b)]
+            S=[[int(y,16) for y in x.split('=')] for x in h['sites']] if 'sites' in h else [[int(h['at'],16),0xeb000000|(int(h['cave'],16)-int(h['at'],16)-8>>2)&0xffffff]]
+            w+=['{0x%08X, 0x%08X, 0x%08X}'%(a,word(J,a),b) for a,b in S]
             P.append('static Patch p%d{{%s}};'%(i,', '.join(w)));x='MakePatch(%s, p%d, %s)'%(q(e['name']),i,nt)
         elif k==['value']:
             v=dict(e['value']);t=v.get('type','u32');L=v.get('list')

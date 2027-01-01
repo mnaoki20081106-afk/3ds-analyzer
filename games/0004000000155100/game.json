@@ -1,0 +1,13 @@
+{
+ "name": "妖怪ウォッチ2 真打",
+ "version": 3,
+ "plugin": "mnaoki20081106-afk/3ds-yw2.3gx",
+ "preview": "4193ab5b-3301-41ca-a40d-6ae3da986a04",
+ "notes": "3ds-yw2.3gx の menu.json（番地で grep する）",
+ "facts": [
+  "材料の Release は shinuchi.code.bin（本体）と shinuchi.ex.code.bin（更新データ版 3）という名前。code.bin / exdeta.code.bin に直して setup.sh の 2 つ目に渡す",
+  "空き場所は .text の後ろの 6EB7FC〜6EC000 だけ。Yota 系の処理がそこの決まった番地を使うので、新しい処理は menu.json の caves と重ねない",
+  "所持金 [[80D1E0]+10]+18、JP +1C、GP +20（上限 999999）。KP [[80D200]+10]+88C（上限 99990）",
+  "配布 3gx（Gaming、yw2_0.9.0）は 87xxxxx などヒープの固定番地を使う。そのまま移さず、ポインタの道に直す"
+ ]
+}
