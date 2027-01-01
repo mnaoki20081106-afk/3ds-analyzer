@@ -181,7 +181,7 @@ def one(v):
     elif c=='field':field(a,'r' in r)
     elif c=='xref':print('呼ぶ:',' '.join('%x(%x)'%(own(x),x) for x in C.get(a,[])),'\n参照:',' '.join('%x'%x+('(%x%s)'%(own(x),name(own(x))) if x<TEXT else '') for x in words(a)))
     elif c=='find':
-        if a is not None and len(v)>=5:print('値:',' '.join('%x'%x for x in words(a)))
+        if a is not None and 5<=len(v)<=10 and a<1<<32:print('値:',' '.join('%x'%x for x in words(a)))
         for x in NM:
             if v.lower() in NM[x].lower():print('名前: %x%s'%(x,tag(x)))
         for e in('utf-8','utf-16le'):
