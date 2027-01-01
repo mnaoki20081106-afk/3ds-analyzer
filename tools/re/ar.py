@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """AR コードを作り、機械で確かめ、配信する。3DS では Mana.3gx の「GitHubからARコードを取り込む」で入る。
-  ar.py probe 名前 42c580               そこを通ると上画面が約 1 秒緑になる（通るかの確認用）
+  ar.py probe 名前 42c580 [番地…]       そこを通ると上画面が約 1 秒緑になる（通るかの確認用）。並べると番地ごとに色が変わる（6 個まで）
   ar.py word  名前 635944=E320F000 …    命令や値を書き換える
   ar.py asm   名前 X.s 42c580=入口[:bl] … [key:MASK=番地:値]   処理を足す。空き場所は自動で選ぶ
   ar.py raw   名前 ファイル              自分で書いた AR コード
   ar.py keep  名前 [新しい名前]          テストが済んだ物を「テスト中」から出す   /   ar.py drop 名前
   ar.py check [名前]                    全部、または 1 つを確かめる   /   ar.py push   配信して届くまで待つ
 足せる物: --note "何をすると何が起きるか"（3DS の説明に出る）  --push（確かめて通ったら、そのまま配信）
+          --force（labels.csv で「通らない」「効果なし」の場所でも作る。raw の戻し方が作れない時も。理由を持ち主に言える時だけ）
 元の命令は dec.bin から取る。「元に戻す」も自動で作る。前の版が入ったままでも、新しい版に入れ替わる。
 asm の X.s: 「@ extern 名前 0x番地」でゲームの関数を使える。"""
 import hashlib,os,re,struct,subprocess,sys,tempfile,time
@@ -199,42 +200,110 @@ def asm(es,src,hooks,keys=(),extra=()):
     on+=g+[L(0x50000000|cave,st),L(0x40000000|cnt,WAIT)]+[L(a,v) for a,_,v in hs]+[END]
     for m,a,v in keys:on+=[L(0x50000000|h,x) for h,_,x in hs]+[L(0xDD000000,m),L(a,v),END]
     return on,[(a,v,o) for a,o,v in hs],cave,sy
-def probe(es,a):
-    o=orig(a);c=space(es,24,True);t='0x%x'%(a+8+((o&0xffffff)-((o>>23&1)<<24))*4 if o>>25&7==5 else 0)
-    spot(a,True)
-    if o>>25&7==5:                                          # b / bl
-        cc='eq ne cs cc mi pl vs vc hi ls ge lt gt le '.split(' ')[o>>28];i=' b%s%s T'%('l' if o>>24&1 else '',cc)
-    else:i=' .word 0x%08x'%o
-    T='@ extern T %s\n@ extern B %#x\n'%(t,a+4)
-    s=T+'.arm\n.arch armv6k\n.fpu vfpv2\n.text\nhit:\n push {r0,r1}\n ldr r0,=%#x\n mov r1,#60\n str r1,[r0]\n pop {r0,r1}\n%s\n b B\n .ltorg\n'%(c+16,i)
-    d='.arm\n.arch armv6k\n.text\n ldr r0,=%#x\n ldr r1,[r0]\n cmp r1,#0\n bxeq lr\n subs r1,r1,#1\n str r1,[r0]\n ldrne r1,=0x0100ff00\n ldr r0,=%#x\n str r1,[r0]\n bx lr\n .ltorg\n'%(c+16,FILL)
+COL=[('緑',0x0100ff00),('赤',0x010000ff),('青',0x01ff0000),('黄',0x0100ffff),('紫',0x01ff00ff),('水色',0x01ffff00)]
+def probe(es,A):
+    m=len(A);hold=max(60,24*m);c=space(es,16+(8+4*m if m>1 else 4)+4,True);k=c+24 if m>1 else c+16;s=''   # k = 番地ごとの残り時間
+    for n,a in enumerate(A):
+        o=orig(a);spot(a,True)
+        if o>>25&7==5:                                      # b / bl
+            cc='eq ne cs cc mi pl vs vc hi ls ge lt gt le '.split(' ')[o>>28];i=' b%s%s T%d'%('l' if o>>24&1 else '',cc,n);s='@ extern T%d %#x\n'%(n,a+8+((o&0xffffff)-((o>>23&1)<<24))*4)+s
+        else:i=' .word 0x%08x'%o
+        s='@ extern B%d %#x\n'%(n,a+4)+s+'%shit%d:\n push {r0,r1}\n ldr r0,=%#x\n mov r1,#%d\n str r1,[r0]\n pop {r0,r1}\n%s\n b B%d\n .ltorg\n'%('' if n else '.arm\n.arch armv6k\n.fpu vfpv2\n.text\n',n,k+4*n,hold,i,n)
+    if m==1:d='.arm\n.arch armv6k\n.text\n ldr r0,=%#x\n ldr r1,[r0]\n cmp r1,#0\n bxeq lr\n subs r1,r1,#1\n str r1,[r0]\n ldrne r1,=0x0100ff00\n ldr r0,=%#x\n str r1,[r0]\n bx lr\n .ltorg\n'%(k,FILL)
+    else:d='''.arm
+.arch armv6k
+.text
+ push {r4,r5,lr}
+ ldr r0,=%#x            @ [0]=今の色 [1]=その色の残り [2…]=番地ごとの残り時間
+ mov r1,#%d
+ mov r2,#0
+ add r3,r0,#8
+1: ldr r4,[r3]
+ cmp r4,#0
+ subne r4,r4,#1
+ strne r4,[r3]
+ movne r2,#1
+ add r3,r3,#4
+ subs r1,r1,#1
+ bne 1b
+ cmp r2,#0
+ popeq {r4,r5,pc}
+ ldr r1,[r0]
+ add r5,r0,#8
+ ldr r3,[r5,r1,lsl #2]
+ ldr r2,[r0,#4]
+ cmp r3,#0
+ cmpne r2,#0
+ subne r2,r2,#1
+ bne 3f
+ mov r4,#%d
+2: add r1,r1,#1         @ 次の、残りのある色へ
+ cmp r1,#%d
+ movge r1,#0
+ ldr r3,[r5,r1,lsl #2]
+ mov r2,#19
+ cmp r3,#0
+ bne 3f
+ subs r4,r4,#1
+ bne 2b
+ mov r3,#0
+ b 4f
+3: str r1,[r0]
+ str r2,[r0,#4]
+ adr r3,5f
+ ldr r3,[r3,r1,lsl #2]
+4: ldr r0,=%#x
+ str r3,[r0]
+ pop {r4,r5,pc}
+5: .word %s
+ .ltorg
+'''%(k-8,m,m,m,FILL,','.join('%#x'%v for _,v in COL[:m]))
     with tempfile.TemporaryDirectory() as t:
-        open(t+'/p.s','w').write(s);open(t+'/d.s','w').write(d);on,bs,_,_=asm(es,t+'/p.s',[(a,'hit',False)],extra=range(c,c+24,4));w=list(build(t+'/d.s',0x100000)[0])
-    w+=[0]*(len(w)%2);return on+[L(0xF0F00000,len(w)*4)]+[L(*w[i:i+2]) for i in range(0,len(w),2)]+[END],bs,c+16
+        open(t+'/p.s','w').write(s);open(t+'/d.s','w').write(d);on,bs,_,_=asm(es,t+'/p.s',[(a,'hit%d'%n,False) for n,a in enumerate(A)],extra=range(c,k+4*m+(4 if m==1 else 0),4));w=list(build(t+'/d.s',0x100000)[0])
+    w+=[0]*(len(w)%2);return on+[L(0xF0F00000,len(w)*4)]+[L(*w[i:i+2]) for i in range(0,len(w),2)]+[END],bs,[(a,k+4*n,hold,COL[n][1]) for n,a in enumerate(A)]
+def known(A,force):                                       # 実機の記録。だめだった場所へもう一度仕掛けない
+    import an
+    bad=[]
+    for a in sorted(set(A)):
+        f=an.own(a)
+        for x in {a,f}:
+            s=[v for v in an.L.get(x,[]) if v[1]!='未確認'][-1:]
+            if not s or s[0][1]=='通る':continue
+            m='%x%s は「%s」と記録がある: %s %s'%(a,'' if x==a else '（関数 %x）'%x,s[0][1],s[0][0],s[0][2])
+            if x==a or s[0][1]=='通らない':bad.append(m)
+            else:print('注意: '+m)
+    if bad and not force:die('\n× '.join(bad)+'\n  別の場所を探す。場面が違うなど、今度は通る理由を言える時だけ --force')
+    for m in bad:print('注意（--force）: '+m)
 def put(es,name,on,bs,note):                              # テスト中へ入れる。前の版の戻し方を引き継ぐ
     a,b=find(es,name),find(es,name,True);note=note or(a[2] if a else '');old=[x for x in backs(b) if(x[0],x[1]) not in{(p,q) for p,q,_ in bs}]
     m=a and re.search(r' #(\d+)$',a[1]);n=int(m[1])+1 if m else 2 if a else 1
     new=[[TEST,'%s #%d'%(name,n),note,back(old)+on],[TEST,name+BACK,'元のコードを OFF にしてから、これを ON にします。',back(old+bs)]]
     return [e for e in es if e is not a and e is not b]+(new if bs else new[:1]),a
 def same(e,a,n=4):return bytes(e.u.mem_read(a,n))==GAME[a-BASE:a-BASE+n]
-def verify(es,name,bs=(),prev=None,hit=None):
+def verify(es,name,bs=(),prev=None,hit=(),keys=0):
     x,off=find(es,name),find(es,name,True)
     if bs:                                                  # 新しく入れる / 前の版が残っている、の両方から
         for was in[None]+([prev] if prev else []):
             e=Emu()
-            if was:frames(e,was)
-            frames(e,x)
+            if was:frames(e,was,keys=keys)
+            frames(e,x,keys=keys)
             for a,v,_ in bs:
                 if e.r(a)!=v:die('%s: %x が %08x にならない（%s）'%(name,a,v,'前の版が残っている時' if was else '最初から'))
-            if hit:
-                t,c=hit;e.w(FILL,0);a=bs[0][0];sp=e.reg(13);e.u.mem_write(sp-0x400,bytes(0x800))
+            e.w(FILL,0) if hit else None
+            for a,c,hold,rgb in hit:
+                sp=e.reg(13);e.u.mem_write(sp-0x400,bytes(0x800))
                 for i in range(13):e.reg(i,sp)
                 fl=e.u.reg_read(UC_ARM_REG_CPSR);e.u.emu_start(a,0,count=6)
-                if e.r(c)!=60:die('印が付かない')
+                if e.r(c)!=hold:die('印が付かない')
                 if [e.reg(i) for i in range(14)]!=[sp]*14 or e.u.reg_read(UC_ARM_REG_CPSR)!=fl:die('レジスタが壊れる')
                 col=[]
-                for _ in range(62):frames(e,x,1);col.append(e.r(FILL))
-                if col[:59]!=[0x0100ff00]*59 or col[60]:die('画面の色が変わらない／戻らない')
+                for _ in range(hold+2):frames(e,x,1);col.append(e.r(FILL))
+                if col[:hold-1]!=[rgb]*(hold-1) or col[hold]:die('画面の色が変わらない／戻らない')
+            if len(hit)>1:                                  # 同時に通ったら、全部の色が順に出る
+                for _,c,hold,_ in hit:e.w(c,hold)
+                col=[]
+                for _ in range(hold+2):frames(e,x,1);col.append(e.r(FILL))
+                if {v for *_,v in hit}-set(col) or col[hold]:die('同時に通った時、出ない色がある')
             frames(e,off)
             bad=[a for a,_,_ in bs if not same(e,a)]
             if bad:die('元に戻らない: '+' '.join('%x'%a for a in bad))
@@ -272,6 +341,7 @@ def push():
 def main():
     v=sys.argv[1:];opt={};
     if '--push' in v:v.remove('--push');opt['p']=1
+    if force:=('--force' in v):v.remove('--force')
     note=''
     if '--note' in v:i=v.index('--note');note=v[i+1].replace('\n','\\n');del v[i:i+2]
     if not v:sys.exit(__doc__)
@@ -299,8 +369,13 @@ def main():
         if len(k)==len(es):die('%s は無い'%name)
         save(k);print('消した。3DS で ON にした物は、ゲームを起動し直すまで残る')
     else:
-        rest=[e for e in es];hit=None
-        if c=='probe':on,bs,k=probe(rest,h(r[1]));hit=(0,k);note=note or 'この場所（%s）を通ると、上画面が 1 秒ほど緑になります。ならなければ、通っていません。'%r[1]
+        rest=[e for e in es];hit=();keys=0xffffffff if c=='raw' else 0
+        if c=='probe':
+            A=list(dict.fromkeys(map(h,r[1:])))
+            if not 1<=len(A)<=len(COL):die('番地は 1〜%d 個'%len(COL))
+            known(A,force);on,bs,hit=probe(rest,A);cs=' '.join('%s = %x'%(COL[n][0],a) for n,a in enumerate(A))
+            note=note or('この場所（%s）を通ると、上画面が 1 秒ほど緑になります。ならなければ、通っていません。'%r[1] if len(A)==1 else '通った場所の色が上画面に出ます。いくつも通ると順に変わります。%s'%cs)
+            if len(A)>1:print(cs)
         elif c=='word':
             bs=[(h(a),h(b),orig(h(a)) if h(a)-BASE<len(GAME)-3 else 0) for a,b in(x.split('=') for x in r[1:])]
             for a,b,o in bs:
@@ -311,11 +386,20 @@ def main():
         elif c=='asm':
             hk=[x for x in r[2:] if not x.startswith('key:')];ks=[tuple(map(h,re.split('[=:]',x[4:]))) for x in r[2:] if x.startswith('key:')]
             on,bs,cave,sy=asm(rest,r[1],[(h(x.split('=')[0]),x.split('=')[1].split(':')[0],x.endswith(':bl')) for x in hk],ks);print('入れる場所 %x'%cave)
-        elif c=='raw':on=[l.strip().upper() for l in open(r[1],encoding='utf-8') if l.strip()];bs=[];[die('読めない行: '+l) for l in on if not HEX.match(l)]
+        elif c=='raw':
+            on=[l.strip().upper() for l in open(r[1],encoding='utf-8') if l.strip()];[die('読めない行: '+l) for l in on if not HEX.match(l)]
+            e=Emu();x=['','','',on];frames(e,x);frames(e,x,keys=keys);z=SEG['rodata'][1]-BASE;m=bytes(e.u.mem_read(BASE,z))   # 動かして、書き換わった命令を探す
+            bs=[(BASE+i,struct.unpack_from('<I',m,i)[0],orig(BASE+i)) for p in range(0,z,4096) if m[p:p+4096]!=GAME[p:p+4096] for i in range(p,min(p+4096,z),4) if m[i:i+4]!=GAME[i:i+4]]
+            left=sorted({a&0xffffffc for a,b in words(x) if a>>28<3 and BASE<=a&0xfffffff<BASE+z and orig(a&0xffffffc)!=b}-{a for a,_,_ in bs})
+            if left:
+                m='命令を書き換えるのに、条件が合わず確かめられない: %s。OFF にしても残り、次の版が入らない'%' '.join('%x'%a for a in left[:6])
+                if not force:die(m+'。条件を外すか word で書く（承知の上なら --force）')
+                print('注意（--force）: '+m)
         else:sys.exit(__doc__)
+        if c!='probe':known([a for a,_,_ in bs],force)
         for e in rest:                                      # 同じ場所を書くほかのコード
             if base(e[1]) not in(name,name+BACK) and BACK not in e[1] and {a for a,_,_ in bs}&{a&0xfffffff for a,_ in words(e) if a>>28<3}:print('注意: 「%s」と同じ場所を書く。一緒に ON にできない'%e[1])
-        es,prev=put(es,name,on,bs,note);print('○',find(es,name)[1],verify(es,name,bs,prev,hit));save(es)
+        es,prev=put(es,name,on,bs,note);print('○',find(es,name)[1],verify(es,name,bs,prev,hit,keys));save(es)
         if opt:push()
 if __name__=='__main__':
     try:main()
