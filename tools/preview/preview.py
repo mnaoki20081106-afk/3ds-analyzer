@@ -98,7 +98,9 @@ class Menu:
         """n['keys'] = what the plugin itself puts after the note of an entry with hotkeys (GetNote: "Hotkeys:" ...)"""
         r, old = self.r, self.r.rd(self.root + self.ITEMS, 12)
         for n in nodes:
-            if n['type'] == 'folder' or not HEAP <= r.r32(n['at'] + self.HOTKEYS) < HEAP + r.heap_size: continue
+            h = r.r32(n['at'] + self.HOTKEYS)
+            if n['type'] == 'folder' or not HEAP <= h < HEAP + r.heap_size: continue
+            if r.r32(h) == h and r.r32(h + 8) == r.r32(h + 12): continue  # HotkeyManager {owner, callback, vector}: empty, nothing to draw
             self.show(n['at'])
             r.frames(4)
             p, size = r.r32(n['at'] + self.FULL), r.r32(n['at'] + self.FULL + 4)
