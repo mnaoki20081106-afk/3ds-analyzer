@@ -1,6 +1,6 @@
 #!/bin/bash
 # 開発用ビルド: bash tools/re/build.sh <プラグインのリポジトリのクローン>
-# 配信用: V=v1.0.154 bash tools/re/build.sh <クローン>   （updater.bin も作る）
+# 比べる・配信する時は ship.py がこれを呼ぶ。V=v1.0.154 を付けると updater.bin も作る
 # 中身が変わったファイルだけ写すので、変えた所だけコンパイルされる。出力は $RE_HOME/current/build
 set -euo pipefail
 D=${RE_HOME:-$HOME/re}; R=$(realpath "${1:?プラグインのリポジトリ}"); W=$(realpath "$D/current")/build; mkdir -p "$W"

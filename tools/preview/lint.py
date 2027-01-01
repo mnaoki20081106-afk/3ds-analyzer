@@ -36,7 +36,8 @@ def check(now,old=()):
 def report(now,old=()):
     bad,ask,w,n=check(now,old)
     for c,L in(('×',bad),('？',ask)):
-        for p,why,s in L:print('%s %s: %s%s'%(c,p,why,'　← '+s.replace('\n',' / ')[:40] if s else ''))
+        for p,why,s in L[:30]:print('%s %s: %s%s'%(c,p,why,'　← '+s.replace('\n',' / ')[:40] if s else ''))
+        if len(L)>30:print('%s … ほか %d'%(c,len(L)-30))
     over=w*5>n
     print('説明文あり %d / %d 項目（数字入力とネタを除く。%d%%）%s　× %d　？ %d'%(w,n,100*w//max(n,1),'。2 割を超えた = 書きすぎ' if over else '',len(bad),len(ask)))
     return bool(bad or over and (not old or check(old)[2]<w))  # 前から多いだけなら止めない

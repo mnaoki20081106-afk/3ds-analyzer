@@ -9,7 +9,7 @@
 - 名前と動きが違う時は、説明文で補わず、バグとして伝える
 
 ## 機械で見る
-`python3 A/tools/preview/lint.py 後.txt 前.txt`（`preview.py --list` の出力）。`×` が 0 になるまで見せない。`？` は目で決める。
+`python3 A/tools/preview/lint.py 後.txt 前.txt`（`preview.py --list` の出力。`ship.py check` が自動で呼ぶ）。`×` が 0 になるまで見せない。`？` は目で決める。
 見る物: 2 割超、「常に」「OFF で元に戻す」などの要らない文、先にセーブ、フォルダの説明、キーを文字で書いた物、`Hotkeys:` の空と「?」、範囲だけで刻みが無い物。
 
 - 「Hotkeys:」とキーは CTRPF が自動で付ける。消さない。プレビューに出ていなければ、見せる前に直す
