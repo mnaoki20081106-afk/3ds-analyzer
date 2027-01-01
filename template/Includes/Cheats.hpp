@@ -10,6 +10,7 @@ using CTRPluginFramework::MenuEntry;
 bool IsSupportedBuild(void);                                    // 作った時と同じ版か。違えば何もしない（menu.json の build_check。空なら調べない）
 void SetEntrySuffix(MenuEntry *entry, const std::string &suffix); // 名前の後ろに今の設定値
 std::string Cyan(const std::string &t);
+inline u32 Arg(const MenuEntry *entry) { return reinterpret_cast<u32>(entry->GetArg()); }   // menu.json の "arg"
 struct PatchWord { u32 addr, orig, now; bool keep = false; };   // keep = 空き場所に足した処理。OFF でも残す
 struct Patch { std::vector<PatchWord> words; bool on = false; };
 struct Choice { const char *name; u32 id; };

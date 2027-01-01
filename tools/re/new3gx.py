@@ -11,7 +11,10 @@ menu.json の menu = 項目の並び。{"folder":"名前","items":[…]} か、{
   "value":{"addr":"804C7C","type":"u32","min":0,"max":9999}   歯車で数字を入れ、ON の間その値にする。type = u8 u16 u32 float。"at":["A68"] でポインタの先。入れた数字は残る
           数字の代わりに "list":[["宝箱","1"],…]（番号は 16 進）か "list":"items.csv"（data/ に置く。番号16進,分類,名前,印,よみ,…）で、検索つきの一覧から選ぶ
   "func":"名前"                      毎フレーム呼ぶ関数を自分で書く。Sources/<好きな名前>.cpp の namespace SW に void 名前(MenuEntry *)。"gear":"名前" で歯車も
-  どれにも "hotkeys":[["X+DPadUp","上へ"]] を付けられる（キーは CTRPF の Key の名前）"""
+  "run":"名前"                       A を押した時に 1 回だけ呼ぶ関数（ON / OFF は無い）。書く場所と形は func と同じ
+         func と run には "arg":数 を付けられる（同じ関数を番号違いで使う。関数の中では SW::Arg(entry)）
+  どれにも "hotkeys":[["X+DPadUp","上へ"]] を付けられる（キーは CTRPF の Key の名前。"" なら決めずに、使う人が選ぶ）
+menu の隣に "tick":["名前",…] を書くと、どの項目も OFF の時でも毎フレーム呼ぶ（void 名前(void)。本当に要る時だけ）"""
 import glob,hashlib,json,os,re,shutil,struct,subprocess,sys
 HERE=os.path.dirname(os.path.abspath(__file__));ROOT=os.path.realpath(HERE+'/../..');T=ROOT+'/template';sys.path.insert(0,HERE)
 GAME={'Sources/Menu.cpp','Includes/Plugin.hpp','menu.json','VERSION','Template.plgInfo'}                # ゲームごとの物（menu.json から作る物を含む）
@@ -55,8 +58,8 @@ def menu(J):
             o.append('    MenuFolder *f%d = new MenuFolder(%s, %s);'%(i,q(e['folder']),q(e.get('note',''))))
             for x in e.get('items',[]):item(x,'*f%d'%i)
             o.append('    %s += f%d;'%(par,i));return
-        k=[x for x in('patch','hook','value','func') if x in e]
-        if len(k)!=1 or not e.get('name'):die('項目には name と、patch / hook / value / func のどれか 1 つが要る: %s'%json.dumps(e,ensure_ascii=False)[:80])
+        k=[x for x in('patch','hook','value','func','run') if x in e]
+        if len(k)!=1 or not e.get('name'):die('項目には name と、patch / hook / value / func / run のどれか 1 つが要る: %s'%json.dumps(e,ensure_ascii=False)[:80])
         nt=q(e.get('note',''))
         if k==['patch']:
             w=[[int(y,16) for y in x.split('=')] for x in e['patch']];P.append('static Patch p%d{{%s}};'%(i,', '.join('{0x%08X, 0x%08X, 0x%08X}'%(a,word(J,a),b) for a,b in w)));x='MakePatch(%s, p%d, %s)'%(q(e['name']),i,nt)
@@ -78,15 +81,22 @@ def menu(J):
             if t!='float' and not 0<=v['min']<=v['max']<1<<{'u8':8,'u16':16,'u32':32}[t]:die('%s: min / max が %s に入らない'%(e['name'],t))
             P.append('static Value v%d{0x%08X, {%s}, %d, %s, %s, %s, %s, {%s}, %s};'%(i,int(v['addr'],16),', '.join('0x%X'%int(x,16) for x in v.get('at',[])),{'u8':1,'u16':2,'u32':4,'float':4}[t],'true' if t=='float' else 'false',*[repr(float(x)) for x in(v['min'],v['max'],v.get('default',v['max']))],', '.join('{%s, 0x%X}'%(q(a),int(b,16)) for a,b in L) if isinstance(L,list) else '',q(L) if isinstance(L,str) else 'nullptr'))
             x='MakeValue(%s, v%d, %s)'%(q(e['name']),i,q(e['note'] if 'note' in e else '' if L else '%s〜%s、%s'%(v['min'],v['max'],'小数も可' if t=='float' else '整数のみ')))
+        elif k==['run']:x='new MenuEntry(%s, nullptr, %s, %s)'%(q(e['name']),fn(e['run']),nt)
         else:x='new MenuEntry(%s, %s%s, %s)'%(q(e['name']),fn(e['func']),', '+fn(e['gear']) if 'gear' in e else '',nt)
         o.append('    MenuEntry *e%d = %s;'%(i,x))
+        if 'arg' in e:
+            if k[0] not in('func','run'):die('%s: arg は func と run だけ'%e['name'])
+            o.append('    e%d->SetArg(reinterpret_cast<void *>(static_cast<u32>(%d)));'%(i,e['arg']))
         for ks,d in e.get('hotkeys',[]):
-            ks=ks.split('+')
+            ks=ks.split('+') if ks else []                                    # '' = 決まったキー無し（持ち主が選ぶ）
             if set(ks)-set(KEYS):die('%s: 知らないキー %s（使える: %s）'%(e['name'],ks,' '.join(KEYS)))
-            o.append('    e%d->Hotkeys += Hotkey(%s, %s);'%(i,' | '.join('Key::'+x for x in ks),q(d)))
+            o.append('    e%d->Hotkeys += Hotkey(%s, %s);'%(i,' | '.join('Key::'+x for x in ks) or '0u',q(d)))
         o.append('    %s += e%d;'%(par,i))
     for e in J['menu']:item(e,'menu')
-    return '// menu.json から作った物。ここは直さない（new3gx.py make で作り直される）\n#include "Cheats.hpp"\n\nnamespace SW {\n%s} // namespace SW\n\nusing namespace CTRPluginFramework;\nusing namespace SW;\n%s\nvoid AddGameMenu(PluginMenu &menu) {\n%s\n}\n'%(''.join('void %s(CTRPluginFramework::MenuEntry *entry);\n'%f for f in F),'\n'.join(P),'\n'.join(o) or '    (void)menu;')
+    TK=J.get('tick',[])
+    if any(not re.fullmatch(r'[A-Za-z_]\w*',t) for t in TK):die('tick: 関数の名前ではない')
+    o+=['    menu += %s;'%t for t in TK]
+    return '// menu.json から作った物。ここは直さない（new3gx.py make で作り直される）\n#include "Cheats.hpp"\n\nnamespace SW {\n%s%s} // namespace SW\n\nusing namespace CTRPluginFramework;\nusing namespace SW;\n%s\nvoid AddGameMenu(PluginMenu &menu) {\n%s\n}\n'%(''.join('void %s(CTRPluginFramework::MenuEntry *entry);\n'%f for f in F),''.join('void %s(void);\n'%t for t in TK),'\n'.join(P),'\n'.join(o) or '    (void)menu;')
 def own(out,J):
     """menu.json → ゲームごとの物"""
     name=J['name'];tid=J.get('title_id','')
