@@ -124,6 +124,9 @@ def new(out,name,repo,tid=''):
     own(out,J)                                            # 間違いがあれば、何も書かないうちに止まる
     wr(out+'/menu.json',(json.dumps(J,ensure_ascii=False,indent=1)+'\n').encode());wr(out+'/VERSION',b'v1.0.0\n');make(out,0)
     if not os.path.isdir(out+'/.git'):subprocess.run(['git','init','-q','-b','main',out],check=True)
+    if J['repo']:
+        from urllib.parse import urlencode
+        o,n=repo.split('/');print('リポジトリがまだ無いなら、持ち主に開いてもらう（入力済み。緑のボタンを押すだけ）: https://github.com/new?'+urlencode(dict(owner=o,name=n,visibility='public',description=name+'.3gx')))
     if tid and not an:print('注意: %s の材料を setup.sh していないので、版の判定（build_check）と patch は入っていない'%tid)
 if __name__=='__main__':
     v=[x for x in sys.argv[1:] if x!='--force']
