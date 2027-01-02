@@ -10,7 +10,7 @@ menu.json の menu = 項目の並び。{"folder":"名前","items":[…]} か、{
          処理か飛ぶ場所が 2 つ以上なら {"caves":{"6EB840":["E59FC008",…],…},"sites":["551E24=EA066685",…]}（sites は書き換える命令そのまま）
   "value":{"addr":"804C7C","type":"u32","min":0,"max":9999}   歯車で数字を入れ、ON の間その値にする。type = u8 u16 u32 float。"at":["A68"] でポインタの先。入れた数字は残る
           数字の代わりに "list":[["宝箱","1"],…]（番号は 16 進）か "list":"items.csv"（data/ に置く。番号16進,分類,名前,印,よみ,…）で、検索つきの一覧から選ぶ
-  "func":"名前"                      毎フレーム呼ぶ関数を自分で書く。Sources/<好きな名前>.cpp の namespace SW に void 名前(MenuEntry *)。"gear":"名前" で歯車も
+  "func":"名前"                      毎フレーム呼ぶ関数を自分で書く。Sources/<好きな名前>.cpp の namespace SW に void 名前(MenuEntry *)。"gear":"名前" で歯車も。"ask":true を足すと、選ぶ（SetGearConfigured）まで A でも歯車の画面を開く
   "run":"名前"                       A を押した時に 1 回だけ呼ぶ関数（ON / OFF は無い）。書く場所と形は func と同じ
          func と run には "arg":数 を付けられる（同じ関数を番号違いで使う。関数の中では SW::Arg(entry)）
   どれにも "hotkeys":[["X+DPadUp","上へ"]] を付けられる（キーは CTRPF の Key の名前。"" なら決めずに、使う人が選ぶ）
@@ -83,6 +83,9 @@ def menu(J):
             x='MakeValue(%s, v%d, %s)'%(q(e['name']),i,q(e['note'] if 'note' in e else '' if L else '%s〜%s、%s'%(v['min'],v['max'],'小数も可' if t=='float' else '整数のみ')))
         elif k==['run']:x='new MenuEntry(%s, nullptr, %s, %s)'%(q(e['name']),fn(e['run']),nt)
         else:x='new MenuEntry(%s, %s%s, %s)'%(q(e['name']),fn(e['func']),', '+fn(e['gear']) if 'gear' in e else '',nt)
+        if e.get('ask'):                                                      # 選ぶまで、A で gear の画面を開く（チェックの代わりに歯車が出る）
+            if 'gear' not in e or k!=['func']:die('%s: ask は func と gear がある項目だけ'%e['name'])
+            x='AsGearCheck(%s)'%x
         o.append('    MenuEntry *e%d = %s;'%(i,x))
         if 'arg' in e:
             if k[0] not in('func','run'):die('%s: arg は func と run だけ'%e['name'])

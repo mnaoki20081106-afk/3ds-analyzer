@@ -513,6 +513,11 @@ class Cutter:
                     if -8 <= x <= 16 and 0 <= a <= 20 and x == round(x) and p % 4 == 0 and HEAP <= p < HEAP + r.heap_size - 224:
                         if int(w[(p - HEAP >> 2) - 1]) & ~3 not in (0xE8, 0xF0): continue        # ... and its 14x16 picture
                         if x or a: cache[k] = x, a, np.frombuffer(heap, np.uint8, 224, p - HEAP)
+                g = np.arange(len(w) - 62)                                    # template/ctrpf FastDraw.cpp: Glyph, index, next, picture in one block
+                for i in np.nonzero((w[2:len(w) - 60] == HEAP + 4 * g + 20) & (w[3:len(w) - 59] < 0x8000))[0]:
+                    x, a, k = float(fl[i]), float(fl[i + 1]), int(w[i + 3])
+                    if k not in cache and -8 <= x <= 16 and 0 <= a <= 20 and x == round(x) and (x or a):
+                        cache[k] = x, a, np.frombuffer(heap, np.uint8, 224, 4 * int(i) + 20)
                 if all(self.index(c) in cache for c in part): break
             done += len(part)
             for c in part:
