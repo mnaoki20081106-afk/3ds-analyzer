@@ -41,7 +41,13 @@ CFLAGS		+=	$(INCLUDE) -D__3DS__
 CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++20 -Wno-psabi
 
 ASFLAGS		:=	$(ARCH)
-LDFLAGS		:= -T $(TOPDIR)/3gx.ld $(ARCH) -Os -Wl,--gc-sections,--strip-discarded,--strip-debug,-Map,$(OUTPUT).map
+LDFLAGS		:= -T $(TOPDIR)/3gx.ld $(ARCH) -Os -Wl,--gc-sections,--strip-discarded,--strip-debug,--wrap=fontGlyphIndexFromCodePoint,-Map,$(OUTPUT).map
+
+# ctrpf/source/FastDraw.cpp に速い版がある関数。CTRPF の方を「弱い」印にした写しを Build に作って、それとつなぐ
+FASTDRAW	:=	_ZN18CTRPluginFramework8Renderer9DrawRect2ERKNS_4RectIiEERKNS_5ColorES7_ \
+				_ZN18CTRPluginFramework8Renderer8DrawLineEiiiRKNS_5ColorEi \
+				_ZN18CTRPluginFramework8Renderer9DrawGlyphEPNS_10ScreenImplEPNS_5GlyphEiiNS_5ColorEm \
+				_ZN18CTRPluginFramework8Renderer9DrawGlyphEPNS_10ScreenImplEPNS_5GlyphEiiRfNS_5ColorEm
 
 # lib/ に置いた物も使う（libcurl は updater.bin 用なので除く）
 LIBS		:= $(patsubst lib%.a,-l%,$(filter-out libcurl.a,$(notdir $(wildcard $(TOPDIR)/lib/*.a)))) -lctrpf -lctru -lm
@@ -73,7 +79,7 @@ export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I $(CURDIR)/$(dir) ) \
 					-I $(CURDIR)/$(BUILD) \
 					-I $(CURDIR)/ctrpf/include \
 
-export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L $(dir)/lib)
+export LIBPATHS	:=	-L $(CURDIR)/$(BUILD) $(foreach dir,$(LIBDIRS),-L $(dir)/lib)
 
 .PHONY: $(BUILD) clean all re send
 
@@ -101,6 +107,10 @@ DEPENDS	:=	$(OFILES:.o=.d)
 # main targets
 #---------------------------------------------------------------------------------
 $(OUTPUT).3gx : $(OFILES)
+$(OUTPUT).elf : libctrpf.a
+
+libctrpf.a : $(CTRPFLIB)/lib/libctrpf.a $(TOPDIR)/Makefile
+	@$(OBJCOPY) $(addprefix --weaken-symbol=,$(FASTDRAW)) $< $@
 
 #---------------------------------------------------------------------------------
 # you need a rule like this for each extension you use as binary data

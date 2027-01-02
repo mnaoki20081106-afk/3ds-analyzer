@@ -138,6 +138,8 @@ struct Redraw {
     u32 seen = CanvasEpoch();
     void Mark() { left = 2; }
     bool Need() const { return left > 0 || seen != CanvasEpoch(); }
+    // False on the second of the two frames: the canvas still holds the picture, so only Present it again.
+    bool Fresh() const { return left != 1 || seen != CanvasEpoch(); }
     void Done() { seen = CanvasEpoch(); if (left > 0) --left; }
 };
 
