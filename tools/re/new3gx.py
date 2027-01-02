@@ -16,6 +16,8 @@ menu.json の menu = 項目の並び。{"folder":"名前","items":[…]} か、{
   func に "show":"名前" を足すと、作った時に 1 回呼ぶ（void 名前(MenuEntry *)。歯車で決める値を SetEntrySuffix(e, Cyan(値)) で名前の後ろに出す。歯車の関数からも同じ物を呼ぶ）
   "text":true                        文字だけ。選べない（区切り線など）
   どれにも "hotkeys":[["X+DPadUp","上へ"]] を付けられる（キーは CTRPF の Key の名前。"" なら決めずに、使う人が選ぶ）
+title_id の隣に "also":["<ID>",…] = 中身の番地が同じ、別の版のゲーム（フォルダごとに同じ 3gx を入れる）
+title_id の隣に "also":["<ID>",…] = 番地が同じ、別の版のゲーム。同じ 3gx を ID ごとのフォルダに入れる
 menu の隣に "tick":["名前",…] を書くと、どの項目も OFF の時でも毎フレーム呼ぶ（void 名前(void)。本当に要る時だけ）"""
 import glob,hashlib,json,os,re,shutil,struct,subprocess,sys
 HERE=os.path.dirname(os.path.abspath(__file__));ROOT=os.path.realpath(HERE+'/../..');T=ROOT+'/template';sys.path.insert(0,HERE)
@@ -112,13 +114,15 @@ def own(out,J):
     """menu.json → ゲームごとの物"""
     name=J['name'];tid=J.get('title_id','')
     if not re.fullmatch(r'[A-Za-z0-9_-]+',name):die('name は英数字（ファイルの名前になる）')
-    if tid and not re.fullmatch(r'0004000[0-9A-F]{9}',tid):die('title_id の形が違う: '+tid)
+    also=J.get('also',[])
+    for x in [tid]+also:
+        if (x or also) and not re.fullmatch(r'0004000[0-9A-F]{9}',x):die('title_id の形が違う: '+x)
     if J.get('repo') and not re.fullmatch(r'[\w.-]+/[\w.-]+',J['repo']):die('repo は 持ち主/リポジトリ')
     ca,cv=[int(x,16) for x in J['build_check'].split('=')] if J.get('build_check') else(0,0)
     if ca and word(J,ca)!=cv:die('build_check が材料と合わない')
     about=J.get('about') or name
     return {'Sources/Menu.cpp':menu(J),'Includes/Plugin.hpp':'#pragma once\n// menu.json から作った物。ここは直さない\n#define PLUGIN_NAME %s\n#define PLUGIN_REPO %s\n#define PLUGIN_ABOUT %s\n#define PLUGIN_CHECK_ADDR 0x%08X\n#define PLUGIN_CHECK_CODE 0x%08X\n'%(q(name),q(J.get('repo','')),q(about),ca,cv),
-      name+'.plgInfo':'Author: %s\n\nVersion: # Plugin version\n    Major: 1\n    Minor: 0\n    Revision: 0\n\nTargets: # 0 = どのゲームでも\n    - 0x%s\n\nTitle: %s.3gx\n\nSummary: %s\n\nDescription: |\n  %s\n\nCompatibility: Any\n\nMemorySize: 5MiB\n'%((J.get('repo') or name).split('/')[0],tid[8:] or '0',name,about,about)}
+      name+'.plgInfo':'Author: %s\n\nVersion: # Plugin version\n    Major: 1\n    Minor: 0\n    Revision: 0\n\nTargets: # 0 = どのゲームでも\n%s\nTitle: %s.3gx\n\nSummary: %s\n\nDescription: |\n  %s\n\nCompatibility: Any\n\nMemorySize: 5MiB\n'%((J.get('repo') or name).split('/')[0],''.join('    - 0x%s\n'%(x[8:] or '0') for x in [tid]+also),name,about,about)}
 def make(out,force):
     out=os.path.abspath(out);J=json.loads(rd(out+'/menu.json')) if os.path.exists(out+'/menu.json') else None
     mine=own(out,J) if J else {}
