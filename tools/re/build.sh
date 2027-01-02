@@ -33,3 +33,4 @@ make -j"$(nproc)" VERSION="$V" COMMIT=0 > make.log 2>&1 || { grep -nE 'error|und
 grep -iE 'warning' make.log | grep -v BIT | head -5 || true
 ls -l ./*.3gx ./*.elf | awk '{print $5,$9}'
 [ "$V" = dev ] || [ ! -f tools/ext/updater/build.sh ] || { sh tools/ext/updater/build.sh > updater.log 2>&1 || { tail -20 updater.log; exit 1; }; find . -name updater.bin | xargs ls -l | awk '{print $5,$9}'; }
+[ ! -f tools/pack.py ] || python3 tools/pack.py ./*.3gx "$V"

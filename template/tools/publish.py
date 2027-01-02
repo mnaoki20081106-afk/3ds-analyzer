@@ -4,7 +4,7 @@
 使い方: python3 tools/publish.py "更新内容（3DS に出る。短く）"
 
 先に VERSION を新しい版に書き換え、make VERSION=その版 と tools/ext/updater/build.sh でビルドしておく。
-dist/<版>/<名前>.3gx・updater.bin と dist/latest・dist/releases（新しい順に 10 件）を書く。
+dist/<版>/<名前>.3gx と dist/latest・dist/releases（新しい順に 10 件）を書く。
 変換辞書（dict/）と data/ の中身は、リポジトリのものをそのまま配る。
 """
 import datetime, hashlib, json, os, re, shutil, sys
@@ -35,7 +35,8 @@ if plugin[:4] != b'3GX$' or tag.encode() + b'\0' not in plugin:
 
 os.makedirs(at('dist', tag), exist_ok=True)
 shutil.copyfile(at(NAME + '.3gx'), at('dist', tag, NAME + '.3gx'))
-shutil.copyfile(at('ext', 'updater.bin'), at('dist', tag, 'updater.bin'))
+if plugin[-32:-28] != b'SWPK' or b'updater\0' not in plugin[-32 - 16 * 8:]:
+    raise SystemExit('3gx にアップデーターが付いていない（tools/pack.py）')
 
 def asset(path, src):   # path = 3DS での置き場所（3gx から）、src = リポジトリの中の場所
     data = open(at(src), 'rb').read()
@@ -47,7 +48,6 @@ for d, _, fs in sorted(os.walk(at('data'))):   # data/ の中身は、そのま�
     for f in sorted(fs):
         p = os.path.relpath(os.path.join(d, f), at('data'))
         assets.append(asset(p, 'data/' + p))
-assets.append(asset('ext/updater.bin', f'dist/{tag}/updater.bin'))
 now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 new = {'tag_name': tag, 'name': tag, 'draft': False, 'prerelease': False, 'published_at': now, 'assets': assets, 'body': notes}
 for name, value in (('latest', new), ('releases', ([new] + old)[:10])):
