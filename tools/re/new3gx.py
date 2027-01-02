@@ -13,6 +13,8 @@ menu.json の menu = 項目の並び。{"folder":"名前","items":[…]} か、{
   "func":"名前"                      毎フレーム呼ぶ関数を自分で書く。Sources/<好きな名前>.cpp の namespace SW に void 名前(MenuEntry *)。"gear":"名前" で歯車も。"ask":true を足すと、選ぶ（SetGearConfigured）まで A でも歯車の画面を開く
   "run":"名前"                       A を押した時に 1 回だけ呼ぶ関数（ON / OFF は無い）。書く場所と形は func と同じ
          func と run には "arg":数 を付けられる（同じ関数を番号違いで使う。関数の中では SW::Arg(entry)）
+  func に "show":"名前" を足すと、作った時に 1 回呼ぶ（void 名前(MenuEntry *)。歯車で決める値を SetEntrySuffix(e, Cyan(値)) で名前の後ろに出す。歯車の関数からも同じ物を呼ぶ）
+  "text":true                        文字だけ。選べない（区切り線など）
   どれにも "hotkeys":[["X+DPadUp","上へ"]] を付けられる（キーは CTRPF の Key の名前。"" なら決めずに、使う人が選ぶ）
 menu の隣に "tick":["名前",…] を書くと、どの項目も OFF の時でも毎フレーム呼ぶ（void 名前(void)。本当に要る時だけ）"""
 import glob,hashlib,json,os,re,shutil,struct,subprocess,sys
@@ -59,6 +61,9 @@ def menu(J):
             for x in e.get('items',[]):item(x,'*f%d'%i)
             o.append('    %s += f%d;'%(par,i));return
         k=[x for x in('patch','hook','value','func','run') if x in e]
+        if e.get('text'):
+            if k or not e.get('name'):die('text は name だけ: %s'%json.dumps(e,ensure_ascii=False)[:80])
+            o.extend(['    MenuEntry *e%d = new MenuEntry(%s, %s);'%(i,q(e['name']),q(e.get('note',''))),'    e%d->CanBeSelected(false);'%i,'    %s += e%d;'%(par,i)]);return
         if len(k)!=1 or not e.get('name'):die('項目には name と、patch / hook / value / func / run のどれか 1 つが要る: %s'%json.dumps(e,ensure_ascii=False)[:80])
         nt=q(e.get('note',''))
         if k==['patch']:
@@ -90,6 +95,9 @@ def menu(J):
         if 'arg' in e:
             if k[0] not in('func','run'):die('%s: arg は func と run だけ'%e['name'])
             o.append('    e%d->SetArg(reinterpret_cast<void *>(static_cast<u32>(%d)));'%(i,e['arg']))
+        if 'show' in e:
+            if k!=['func']:die('%s: show は func だけ'%e['name'])
+            o.append('    %s(e%d);'%(fn(e['show']),i))
         for ks,d in e.get('hotkeys',[]):
             ks=ks.split('+') if ks else []                                    # '' = 決まったキー無し（持ち主が選ぶ）
             if set(ks)-set(KEYS):die('%s: 知らないキー %s（使える: %s）'%(e['name'],ks,' '.join(KEYS)))

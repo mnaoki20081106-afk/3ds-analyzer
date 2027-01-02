@@ -165,7 +165,7 @@ MenuEntry *MakeValue(const std::string &name, Value &value, const std::string &n
     for (const Choice &c : value.list)
         if (c.id == static_cast<u32>(value.v)) value.label = c.name;
     LoadValue(value, name);
-    SetEntrySuffix(e, value.table && value.label.empty() ? "設定必要" : Show(value));
+    SetEntrySuffix(e, value.table && value.label.empty() ? Cyan("設定必要") : Show(value));
     return e;
 }
 } // namespace SW
