@@ -17,7 +17,6 @@ menu.json の menu = 項目の並び。{"folder":"名前","items":[…]} か、{
   "text":true                        文字だけ。選べない（区切り線など）
   どれにも "hotkeys":[["X+DPadUp","上へ"]] を付けられる（キーは CTRPF の Key の名前。"" なら決めずに、使う人が選ぶ）
 title_id の隣に "also":["<ID>",…] = 中身の番地が同じ、別の版のゲーム（フォルダごとに同じ 3gx を入れる）
-title_id の隣に "also":["<ID>",…] = 番地が同じ、別の版のゲーム。同じ 3gx を ID ごとのフォルダに入れる
 menu の隣に "tick":["名前",…] を書くと、どの項目も OFF の時でも毎フレーム呼ぶ（void 名前(void)。本当に要る時だけ）"""
 import glob,hashlib,json,os,re,shutil,struct,subprocess,sys
 HERE=os.path.dirname(os.path.abspath(__file__));ROOT=os.path.realpath(HERE+'/../..');T=ROOT+'/template';sys.path.insert(0,HERE)
