@@ -13,6 +13,7 @@
 //   Y             : 1文字消す（選択中は選択範囲を消す）
 //   B             : フリックを取り消す → 変換を取り消す → 選択を外す → 入力をやめる
 //   START / 決定  : 決定
+//   SELECT        : マークの面（本体が JpMarkSet を設定した時だけ）。タッチで入力、上下になぞるか十字キー上下で送る、L / R で種類
 #include "CTRPluginFrameworkImpl/Menu/KeyboardImpl.hpp"
 #include "CTRPluginFrameworkImpl/Preferences.hpp"
 #include "CTRPluginFrameworkImpl/System/ProcessImpl.hpp"
@@ -26,6 +27,7 @@
 
 #include "JpIme.hpp"
 #include "JpKeyboard.hpp"
+#include "JpMarks.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -38,6 +40,7 @@ namespace CTRPluginFramework
     bool (*JpFlickTapCycle)(void) = nullptr;
     // 何ドット動かしたらフリックにするか。本体が設定する
     int JpFlickDistance = 12;
+    JpMarks *JpMarkSet = nullptr;
 
     namespace
     {
@@ -53,9 +56,11 @@ namespace CTRPluginFramework
             A_RIGHT,
             A_SPACE,
             A_ENTER,
+            A_MARKS,    // マークの面を開く・閉じる
+            A_GROUP,    // value = マークの種類
         };
 
-        enum Face { F_KANA = 0, F_KATA, F_ABC, F_SYMBOL, F_NUMBER, F_COUNT };
+        enum Face { F_KANA = 0, F_KATA, F_ABC, F_SYMBOL, F_NUMBER, F_COUNT, F_MARK };
 
         struct JKey
         {
@@ -173,9 +178,51 @@ namespace CTRPluginFramework
         const int kBoxX = 20,   kBoxW = 280;
         const int kInputY = 20, kInputH = 18;
         const int kClearW = 26;                                         // 検索の時だけ、入力欄の右に「消す」ボタン
+        const int kMarkW = 60;                                          // 候補の欄の右に「マーク」ボタン
         const int kCandY = 38,  kCandH = 29;
         const int kKeyX = 20,   kKeyY = 68, kKeyW = 56, kKeyH = 38;     // フリックのキー（5列 × 4段）
         const int kSymW = 23,   kSymH = 25;                             // 記号の面（12列 × 5段 + 下の段）
+
+        // マークの面。種類の見出し、絵の一覧、下の段
+        const int kMarkY = 62, kMarkRow = 32, kMarkRows = 4, kMarkBarY = 192;
+        const char32_t kMarkCode = 0xF0000;                             // 入力欄の中では 1 つの文字。種類 × 1000 + 番号
+
+        // 絵を w × h に縮めて置く
+        void DrawPicture(bool top, int x, int y, int w, int h, const u16 *src, int sw, int sh, bool dim = false)
+        {
+            ScreenImpl *scr = top ? ScreenImpl::Top : ScreenImpl::Bottom;
+            const bool fast = scr->GetFormat() == GSP_RGB565_OES && scr->GetBytesPerPixel() == 2;
+            const int limit = top ? 400 : 320;
+            for (int i = 0; i < w; i++)
+            {
+                if (x + i < 0 || x + i >= limit)
+                    continue;
+                u16 *col = fast ? reinterpret_cast<u16 *>(scr->GetLeftFrameBuffer(x + i, 0)) : nullptr;
+                const int x0 = i * sw / w, x1 = std::max(x0 + 1, (i + 1) * sw / w);
+                for (int j = 0; j < h; j++)
+                {
+                    if (y + j < 0 || y + j >= 240)
+                        continue;
+                    const int y0 = j * sh / h, y1 = std::max(y0 + 1, (j + 1) * sh / h);
+                    u32 r = 0, g = 0, b = 0, n = 0;
+                    for (int v = y0; v < y1; v++)
+                        for (int u = x0; u < x1; u++, n++)
+                        {
+                            const u32 p = src[v * sw + u];
+                            r += p >> 11;
+                            g += p >> 5 & 63;
+                            b += p & 31;
+                        }
+                    if (dim)
+                        n *= 3;
+                    r /= n; g /= n; b /= n;
+                    if (fast)
+                        col[-(y + j)] = static_cast<u16>(r << 11 | g << 5 | b);
+                    else
+                        Renderer::DrawPixel(x + i, y + j, Color(r << 3, g << 2, b << 3));
+                }
+            }
+        }
 
         class DictReader : public JpIme::Reader
         {
@@ -257,13 +304,18 @@ namespace CTRPluginFramework
     public:
         explicit JpKeyboardUi(KeyboardImpl &kb, JpSearch *search = nullptr) : _kb(kb), _search(search), _inputW(search ? kBoxW - kClearW : kBoxW)
         {
-            _text = JpIme::Decode(kb._userInput);
+            if (_marks != nullptr)
+                _FoldMarks(kb._userInput);
+            else
+                _text = JpIme::Decode(kb._userInput);
             _cursor = _text.size();
             if (_search != nullptr)     // 前に打ったかなの続きから。もう一度変換の候補を出す
                 for (_compStart = _compEnd = _cursor; _compStart > 0 && JpIme::IsKana(_text[_compStart - 1]);)
                     _compStart--;
             _BuildKeys();
             _dict.Open();
+            if (_marks != nullptr && _marks->first)
+                _OpenMarks();
         }
 
         int Run(void)
@@ -287,7 +339,7 @@ namespace CTRPluginFramework
 
                 if (_done)
                 {
-                    _kb._userInput = JpIme::Encode(_text);
+                    _kb._userInput = _Out(_text);
                     if (_kb._compare != nullptr && !_kb._compare(static_cast<void *>(&_kb._userInput), _kb._error))
                     {
                         _showError = true;
@@ -306,6 +358,7 @@ namespace CTRPluginFramework
     private:
         KeyboardImpl       &_kb;
         JpSearch           *_search;            // 検索の結果（nullptr = ふつうの文字入力）
+        JpMarks            *_marks{_search == nullptr ? JpMarkSet : nullptr};
         const int           _inputW;
         U32                 _searched;          // 絞り込んだ時の文字、変換の候補があったか
         bool                _searchedLive{false}, _searchedOnce{false};
@@ -355,6 +408,15 @@ namespace CTRPluginFramework
         U32                 _liveText;
         std::vector<JpIme::Segment> _liveSegs;
         Clock               _liveClock;
+        // マークの面
+        struct Spot { int x, w, row, item, kin; };   // kin = まとめた仲間の数（1 = まとめていない）
+        std::vector<Spot>   _spots;             // 今の種類のマークの置き場所
+        int                 _group{0}, _kin{-1}, _kinTop{0}, _markTop{0}, _markRows{0}, _backTab{F_KANA};
+        int                 _spot{-1};          // 押しているマーク
+        bool                _drag{false}, _dragged{false};
+        int                 _dragY{0}, _dragTop{0};
+        bool                _full{false};       // 長さが足りなくて入らなかった
+        Clock               _fullClock;
 
         // ------------------------------------------------------------------
         // キーの組み立て
@@ -430,6 +492,7 @@ namespace CTRPluginFramework
             _flicking = false;
             switch (_tab)
             {
+            case F_MARK:   _BuildMarks(); break;
             case F_ABC:    _BuildLetters(); break;
             case F_SYMBOL: _BuildSymbols(); break;
             case F_NUMBER:
@@ -446,6 +509,321 @@ namespace CTRPluginFramework
         // ------------------------------------------------------------------
         // フリック
         // ------------------------------------------------------------------
+        // ------------------------------------------------------------------
+        // マーク
+        // ------------------------------------------------------------------
+        static bool _IsMark(char32_t c) { return c >= kMarkCode && c < kMarkCode + 0x10000; }
+        const u16 *_Picture(char32_t c, int &w, int &h) const { const int n = static_cast<int>(c - kMarkCode); return _marks->Picture(n / 1000, n % 1000, w, h); }
+        std::string _Out(char32_t c) const
+        {
+            const int n = static_cast<int>(c - kMarkCode);
+            return _marks != nullptr && _IsMark(c) ? _marks->Tag(n / 1000, n % 1000) : JpIme::Encode(c);
+        }
+        std::string _Out(const U32 &s) const
+        {
+            std::string o;
+            for (char32_t c : s)
+                o += _Out(c);
+            return o;
+        }
+        int _Bytes(const U32 &s) const
+        {
+            int n = 0;
+            for (char32_t c : s)
+                n += _IsMark(c) ? static_cast<int>(_Out(c).size()) : _marks->Bytes(JpIme::Encode(c));
+            return n;
+        }
+        int _Left(void) const { return _marks->max - _Bytes(_text); }
+        bool _TooLong(const U32 &s)
+        {
+            if (_marks == nullptr || _Bytes(s) <= _marks->max)
+                return false;
+            _full = true;
+            _fullClock.Restart();
+            _Sound(SoundEngine::Event::CANCEL);
+            return true;
+        }
+
+        void _LoadGroup(int g)
+        {
+            if (_marks->Loaded(g))
+                return;
+            for (int i = 0; i < 2; i++)
+            {
+                Renderer::SetTarget(BOTTOM);
+                Renderer::DrawRect(kArea, Preferences::Settings.Keyboard.Background);
+                DrawCentered("読み込み中…", kArea, Color::White);
+                Renderer::EndFrame();
+            }
+            u32 keep = 0;                                   // 文の中で使っている種類
+            for (char32_t c : _text)
+                if (_IsMark(c))
+                    keep |= 1u << (static_cast<int>(c - kMarkCode) / 1000);
+            _marks->Load(g, keep);
+        }
+        // 文字の中の [名前] を、絵のマークにする
+        void _FoldMarks(const std::string &s)
+        {
+            const U32 all = JpIme::Decode(s);
+            for (size_t i = 0; i < all.size(); i++)
+            {
+                const size_t e = all[i] == U'[' ? all.find(U']', i) : U32::npos;
+                char32_t code = 0;
+                if (e != U32::npos && e - i < 24 && std::all_of(all.begin() + i, all.begin() + e, [](char32_t c) { return c >= 0x20 && c < 0x7F; }))
+                {
+                    const std::string tag = JpIme::Encode(all.substr(i, e - i + 1));
+                    for (int g = 0; g < _marks->Groups() && !code; g++)
+                    {
+                        _LoadGroup(g);
+                        for (int k = 0; k < _marks->Count(g) && !code; k++)
+                            if (_marks->Tag(g, k) == tag)
+                                code = kMarkCode + g * 1000 + k;
+                    }
+                }
+                _text += code ? code : all[i];
+                if (code)
+                    i = e;
+            }
+        }
+
+        void _OpenMarks(void)
+        {
+            _Commit();
+            _EndComp();
+            _aHeld = false;
+            _anchor = -1;
+            _backTab = _tab;
+            _tab = F_MARK;
+            _SetGroup(_group);
+        }
+        void _CloseMarks(void) { _tab = _backTab; _drag = false; _spot = -1; _repeatKey = (Key)0; _BuildKeys(); }
+        void _SetGroup(int g)
+        {
+            _group = g;
+            _LoadGroup(g);
+            _Arrange(-1);
+        }
+        // kin = -1 は全部（仲間は 1 つにまとめる）、0 以上はその仲間だけ
+        void _Arrange(int kin)
+        {
+            const int g = _group;
+            _kin = kin;
+            _spots.clear();
+            _markTop = _markRows = 0;
+            _drag = false;
+            _spot = -1;
+            int x = kBoxX;
+            for (int i = 0; i < _marks->Count(g); i++)     // 絵の幅のまま、左から詰めて並べる
+            {
+                const int first = _marks->Kin(g, i);
+                int w = 0, h = 0, n = 1;
+                if (kin >= 0 ? first != kin : first != i)
+                    continue;
+                for (int k = i + 1; kin < 0 && k < _marks->Count(g); k++)
+                    n += _marks->Kin(g, k) == i;
+                _marks->Picture(g, i, w, h);
+                w = std::max(w + 4, 30) + (n > 1 ? TextWidth(Utils::Format("×%d", n)) + 2 : 0);
+                if (x + w > kBoxX + kBoxW - 7)
+                {
+                    x = kBoxX;
+                    _markRows++;
+                }
+                _spots.push_back({x, w, _markRows, i, n});
+                x += w + 2;
+            }
+            if (!_spots.empty())
+                _markRows++;
+            _BuildKeys();
+        }
+        // 仲間の中 → 一覧 → 文字の面
+        void _BackMarks(void)
+        {
+            if (_kin < 0)
+                return _CloseMarks();
+            _Arrange(-1);
+            _ScrollMarks(_kinTop);
+        }
+        void _ScrollMarks(int row) { _markTop = std::max(0, std::min(row, _markRows - kMarkRows)); }
+
+        void _BuildMarks(void)
+        {
+            int all = 0, x = kBoxX;
+            const int n = _marks->Groups();
+            for (int g = 0; g < n; g++)
+                all += TextWidth(_marks->Name(g));
+            const int pad = std::max(0, kBoxW - all) / n;
+            for (int g = 0; g < n; g++)
+            {
+                const int w = g + 1 < n ? TextWidth(_marks->Name(g)) + pad : kBoxX + kBoxW - x;
+                _AddKey(x, kCandY + 1, w, 21, _marks->Name(g), A_GROUP, g);
+                x += w;
+            }
+            static const struct { const char *label; int x, w, action; } bar[] = {
+                {"もどる", 0, 56, A_MARKS}, {"←", 118, 32, A_LEFT}, {"→", 150, 32, A_RIGHT}, {"←消", 182, 46, A_BACKSPACE}, {"決定", 228, 52, A_ENTER}};
+            for (const auto &b : bar)
+                _AddKey(kBoxX + b.x, kMarkBarY, b.w, 28, b.label, b.action);
+        }
+
+        int _SpotAt(int x, int y) const
+        {
+            const int row = (y - kMarkY) / kMarkRow + _markTop;
+            for (size_t i = 0; i < _spots.size(); i++)
+                if (_spots[i].row == row && x >= _spots[i].x && x < _spots[i].x + _spots[i].w + 2)
+                    return static_cast<int>(i);
+            return -1;
+        }
+
+        // マークの面だけの操作。true = ここで済んだ
+        bool _OnMarkEvent(Event &event)
+        {
+            if (_drag)
+            {
+                if (event.type == Event::TouchMoved)
+                {
+                    const int dy = event.touch.y - _dragY;
+                    if (_dragged || dy > 8 || dy < -8)
+                    {
+                        _dragged = true;
+                        _spot = -1;
+                        _ScrollMarks(_dragTop - (dy + (dy < 0 ? -kMarkRow / 2 : kMarkRow / 2)) / kMarkRow);
+                    }
+                }
+                else if (event.type == Event::TouchEnded)
+                    _EndDrag();
+                return true;
+            }
+            if (event.type == Event::TouchBegan && event.touch.y >= kMarkY && event.touch.y < kMarkY + kMarkRows * kMarkRow)
+            {
+                _drag = true;
+                _dragged = false;
+                _dragY = event.touch.y;
+                _dragTop = _markTop;
+                _spot = _SpotAt(event.touch.x, event.touch.y);
+                return true;
+            }
+            if (event.type != Event::KeyPressed)
+                return false;
+            const int n = _marks->Groups();
+            switch (event.key.code)
+            {
+            case Key::B:        _BackMarks(); return true;
+            case Key::Select:   _CloseMarks(); return true;
+            case Key::L:        _SetGroup((_group + n - 1) % n); return true;
+            case Key::R:        _SetGroup((_group + 1) % n); return true;
+            case Key::DPadUp:
+            case Key::DPadDown:
+                _ScrollMarks(_markTop + (event.key.code == Key::DPadUp ? -1 : 1));
+                _repeatKey = event.key.code;
+                _repeating = false;
+                _repeatClock.Restart();
+                return true;
+            case Key::A:
+            case Key::X:        return true;
+            default:            return false;
+            }
+        }
+        void _EndDrag(void)
+        {
+            _drag = false;
+            const Spot s = !_dragged && _spot >= 0 ? _spots[_spot] : Spot{0, 0, 0, 0, 0};
+            _spot = -1;
+            if (s.kin > 1)
+            {
+                _kinTop = _markTop;
+                _Arrange(s.item);
+                _Sound(SoundEngine::Event::SELECT);
+            }
+            else if (s.kin == 1 && _Insert(U32(1, kMarkCode + _group * 1000 + s.item)))
+                _Sound(SoundEngine::Event::SELECT);
+        }
+
+        void _RenderMarks(void)
+        {
+            const int left = _Left();
+            for (size_t i = 0; i < _spots.size(); i++)
+            {
+                const Spot &s = _spots[i];
+                if (s.row < _markTop || s.row >= _markTop + kMarkRows)
+                    continue;
+                int w = 0, h = 0;
+                const u16 *p = _marks->Picture(_group, s.item, w, h);
+                const IntRect r(s.x, kMarkY + 1 + (s.row - _markTop) * kMarkRow, s.w, kMarkRow - 2);
+                const bool dim = static_cast<int>(_marks->Tag(_group, s.item).size()) > left;
+                Renderer::DrawRect(r, dim ? Color(28, 28, 32) : Color(88, 88, 96));
+                DrawPicture(false, s.kin > 1 ? r.leftTop.x + 2 : r.leftTop.x + (s.w - w) / 2, r.leftTop.y + (kMarkRow - 2 - h) / 2, w, h, p, w, h, dim);
+                if (s.kin > 1)
+                {
+                    const std::string n = Utils::Format("×%d", s.kin);
+                    int y = r.leftTop.y + 12;
+                    Renderer::DrawSysString(n.c_str(), r.leftTop.x + s.w - TextWidth(n) - 2, y, r.leftTop.x + s.w + 10, dim ? Color::Gray : Color::White);
+                }
+                if (static_cast<int>(i) == _spot)
+                    Renderer::DrawRect(r, Color::White, false);
+            }
+            if (_spots.empty())
+                DrawCentered("絵を読み込めませんでした", IntRect(kBoxX, kMarkY, kBoxW, kMarkRows * kMarkRow), Color::Orange);
+            if (_markRows > kMarkRows)
+            {
+                const int all = kMarkRows * kMarkRow, h = std::max(10, all * kMarkRows / _markRows);
+                Renderer::DrawRect(kBoxX + kBoxW - 4, kMarkY, 3, all, Color(40, 40, 44));
+                Renderer::DrawRect(kBoxX + kBoxW - 4, kMarkY + (all - h) * _markTop / (_markRows - kMarkRows), 3, h, Color::Gray);
+            }
+            DrawCentered(Utils::Format("あと%d", std::max(0, left)), IntRect(kBoxX + 56, kMarkBarY, 62, 28), _full ? Color::Red : Color::White);
+        }
+
+        // 上画面に、今の文を絵のマークつきで
+        void _RenderPreview(int left, int &posY, int maxX, int maxY)
+        {
+            const bool tall = std::any_of(_text.begin(), _text.end(), _IsMark);
+            const int line = tall ? 30 : 16;
+            int x = left;
+            for (char32_t c : _text)
+            {
+                int w = 0, h = 0;
+                const u16 *p = _IsMark(c) ? _Picture(c, w, h) : nullptr;
+                const std::string s = p ? std::string() : JpIme::Encode(c);
+                if (p == nullptr)
+                    w = TextWidth(s);
+                if (x + w > maxX)
+                {
+                    x = left;
+                    posY += line;
+                }
+                if (posY + line > maxY)
+                    return;
+                int y = posY + (line - 16) / 2;
+                if (p != nullptr)
+                    DrawPicture(true, x, posY + (line - h) / 2, w, h, p, w, h);
+                else
+                    Renderer::DrawSysString(s.c_str(), x, y, maxX, Color::Yellow);
+                x += w + (p != nullptr ? 1 : 0);
+            }
+            if (!_text.empty())
+                posY += line;
+        }
+
+        // 入力欄の中の 1 文字
+        int _GlyphWidth(char32_t c) const
+        {
+            if (!_IsMark(c) || _marks == nullptr)
+                return TextWidth(JpIme::Encode(c));
+            int w = 0, h = 0;
+            _Picture(c, w, h);
+            return h > 14 ? std::max(4, w * 14 / h) + 1 : w + 1;
+        }
+        void _DrawGlyph(char32_t c, int x, int y, int maxX, const Color &color) const
+        {
+            if (!_IsMark(c) || _marks == nullptr)
+            {
+                Renderer::DrawSysString(JpIme::Encode(c).c_str(), x, y, maxX, color);
+                return;
+            }
+            int w = 0, h = 0;
+            const u16 *p = _Picture(c, w, h);
+            const int to = std::min(h, 14);
+            DrawPicture(false, x, kInputY + 2 + (14 - to) / 2, _GlyphWidth(c) - 1, to, p, w, h);
+        }
+
         void _Letters(int id, char32_t c[5]) const
         {
             if (id < kAbcKey)
@@ -572,6 +950,8 @@ namespace CTRPluginFramework
             _anchor = -1;
             if (_kb._max && _text.size() + s.size() > _kb._max)
                 return false;
+            if (_TooLong(_text + s))
+                return false;
             const bool more = _HasComp();
             _text.insert(_cursor, s);
             if (!std::all_of(s.begin(), s.end(), JpIme::IsKana))
@@ -589,6 +969,7 @@ namespace CTRPluginFramework
 
         void _Backspace(void)
         {
+            _full = false;
             _Commit();
             if (_HasSelection())
             {
@@ -709,6 +1090,17 @@ namespace CTRPluginFramework
             size_t n = _text.size() - _convLen;
             for (const JpIme::Segment &g : _segs)
                 n += g.Text().size();
+            if (_marks != nullptr)
+            {
+                U32 all = _text.substr(0, _convStart) + _text.substr(_convStart + _convLen);
+                const int rest = _Bytes(all), old = _Bytes(_convReading);
+                all.clear();
+                for (const JpIme::Segment &g : _segs)
+                    all += g.Text();
+                const int now = _Bytes(all);
+                if (now > old && rest + now > _marks->max)
+                    return false;
+            }
             return !_kb._max || n <= _kb._max || n <= _text.size() - _convLen + _convReading.size();
         }
 
@@ -862,6 +1254,8 @@ namespace CTRPluginFramework
             case A_RIGHT:      _MoveCursor(1); break;
             case A_SPACE:      _Insert(U" "); break;
             case A_ENTER:      _Commit(); _done = true; break;
+            case A_MARKS:      if (_tab == F_MARK) _BackMarks(); else _OpenMarks(); break;
+            case A_GROUP:      _SetGroup(k.value); break;
             }
         }
 
@@ -875,7 +1269,7 @@ namespace CTRPluginFramework
             size_t i = _viewStart;
             for (; i < _text.size(); i++)
             {
-                int w = TextWidth(JpIme::Encode(_text[i]));
+                int w = _GlyphWidth(_text[i]);
                 if (x < pos + w / 2)
                     break;
                 pos += w;
@@ -890,7 +1284,10 @@ namespace CTRPluginFramework
         {
             if (!_converting && !_HasLive())
             {
-                _StartConvert();
+                if (_marks != nullptr && x >= kBoxX + kBoxW - kMarkW)
+                    _OpenMarks();
+                else
+                    _StartConvert();
                 return;
             }
             int pos = kBoxX + 2;
@@ -935,6 +1332,8 @@ namespace CTRPluginFramework
                 else if (event.type == Event::KeyReleased) _OnKeyReleased(event.key.code);
                 return 1;
             }
+            if (_tab == F_MARK && _OnMarkEvent(event))
+                return 1;
             if (event.type == Event::KeyPressed && _search != nullptr && !_converting)
             {
                 const Key key = event.key.code;
@@ -976,6 +1375,10 @@ namespace CTRPluginFramework
                     break;
                 case Key::Y:
                     _Backspace();
+                    break;
+                case Key::Select:
+                    if (_marks != nullptr)
+                        _OpenMarks();
                     break;
                 case Key::Start:
                     _Commit();
@@ -1028,7 +1431,7 @@ namespace CTRPluginFramework
                 }
                 else if (y >= kInputY && y < kInputY + kInputH)
                     _TouchInput(x);
-                else if (y >= kCandY && y < kCandY + kCandH)
+                else if (_tab != F_MARK && y >= kCandY && y < kCandY + kCandH)
                     _TouchCandidate(x);
                 else
                 {
@@ -1069,13 +1472,19 @@ namespace CTRPluginFramework
             // 離したイベントが来なかった時（HOME メニューの後など）
             if (_flicking && !Touch::IsDown())
                 _FinishFlick();
+            if (_drag && !Touch::IsDown())
+                _EndDrag();
+            if (_full && _fullClock.HasTimePassed(Seconds(1.f)))
+                _full = false;
             // 十字キーの押しっぱなし
             if (!_flicking && _repeatKey != (Key)0)
             {
                 Time wait = _repeating ? Milliseconds(70) : Milliseconds(400);
                 if (_repeatClock.HasTimePassed(wait))
                 {
-                    if (_repeatKey == Key::DPadUp || _repeatKey == Key::DPadDown)
+                    if (_tab == F_MARK && (_repeatKey == Key::DPadUp || _repeatKey == Key::DPadDown))
+                        _ScrollMarks(_markTop + (_repeatKey == Key::DPadUp ? -1 : 1));
+                    else if (_repeatKey == Key::DPadUp || _repeatKey == Key::DPadDown)
                         _search->Move(_repeatKey == Key::DPadUp ? -1 : 1);
                     else
                         _MoveCursor(_repeatKey == Key::DPadLeft ? -1 : 1);
@@ -1126,7 +1535,13 @@ namespace CTRPluginFramework
                 Renderer::DrawSysStringReturn(reinterpret_cast<const u8 *>(_kb._text.c_str()), posX, posY, maxX, text, 120);
                 posY += 4;
             }
-            std::string preview = JpIme::Encode(_text);
+            const std::string preview = _marks == nullptr ? JpIme::Encode(_text) : std::string();
+            if (_marks != nullptr)
+            {
+                _RenderPreview(posX, posY, maxX, 138);
+                const std::string room = Utils::Format("%d / %d バイト%s", _Bytes(_text), _marks->max, _full ? "  これ以上入りません" : "");
+                Renderer::DrawSysStringReturn(reinterpret_cast<const u8 *>(room.c_str()), posX, posY, maxX, _full ? Color::Red : Color::White, 170);
+            }
             if (!preview.empty())
                 Renderer::DrawSysStringReturn(reinterpret_cast<const u8 *>(preview.c_str()), posX, posY, maxX, Color::Yellow, 170);
 
@@ -1136,9 +1551,19 @@ namespace CTRPluginFramework
                 Renderer::DrawSysStringReturn(reinterpret_cast<const u8 *>(_kb._error.c_str()), posX, posY, maxX, Color::Red, 190);
             }
 
+            if (_tab == F_MARK)
+            {
+                int y = 156;
+                Renderer::DrawSysStringReturn(reinterpret_cast<const u8 *>(_marks->Note(_group)), posX, y, maxX, Color::Orange, 190);
+                y = 188;
+                Renderer::DrawSysStringReturn(reinterpret_cast<const u8 *>("タッチ:入れる  ↑↓/なぞる:送る  L/R:種類\nY:1つ消す  B/SELECT:もどる  START:決定"), posX, y, maxX, Color::Gray, 220);
+                return;
+            }
             int helpY = 172;
             const char *help = _converting ? "X/↑↓:候補を選ぶ  ←→:前/次の文節\nL/R:文節を短く/長く  A:確定\nB:変換をやめる  START:決定"
                                            : "A長押し+←→:範囲選択  X:変換\nL/R:面の切り替え  Y:1文字消す\nB:取消/やめる  START:決定";
+            if (_marks != nullptr && !_converting)
+                help = "A長押し+←→:範囲選択  X:変換\nL/R:面の切り替え  Y:1文字消す\nB:取消  SELECT:マーク  START:決定";
             Renderer::DrawSysStringReturn(reinterpret_cast<const u8 *>(help), posX, helpY, maxX, Color::Gray, 220);
             // 変換辞書の状態（見つからない・読めないときは橙）
             int y = 140;
@@ -1154,14 +1579,18 @@ namespace CTRPluginFramework
             Renderer::DrawRect(kArea, theme.Background);
 
             _RenderInput();
-            _RenderCandidates();
+            if (_tab == F_MARK)
+                _RenderMarks();
+            else
+                _RenderCandidates();
 
             for (size_t i = 0; i < _keys.size(); i++)
             {
                 const JKey &k = _keys[i];
-                bool on = static_cast<int>(i) == _pressedKey || (k.action == A_CAPS && _caps);
-                const Color &text = on ? theme.KeyTextPressed : theme.KeyText;
-                const Color &back = on ? theme.KeyBackgroundPressed : theme.KeyBackground;
+                bool on = static_cast<int>(i) == _pressedKey || (k.action == A_CAPS && _caps) || (k.action == A_GROUP && k.value == _group);
+                const bool group = on && k.action == A_GROUP;
+                const Color &text = group ? Color::White : on ? theme.KeyTextPressed : theme.KeyText;
+                const Color back = group ? Color(88, 88, 96) : on ? theme.KeyBackgroundPressed : theme.KeyBackground;
                 Renderer::DrawRect(k.rect, back);
                 Renderer::DrawRect(k.rect, Color::Gray, false);
                 if (k.action == A_FLICK)
@@ -1269,7 +1698,7 @@ namespace CTRPluginFramework
             const int left = kBoxX + 3, right = kBoxX + _inputW - 3;
             std::vector<int> widths(_text.size());
             for (size_t i = 0; i < _text.size(); i++)
-                widths[i] = TextWidth(JpIme::Encode(_text[i]));
+                widths[i] = _GlyphWidth(_text[i]);
 
             // カーソルが見えるように表示の始まりを動かす
             if (_viewStart > _cursor)
@@ -1304,7 +1733,7 @@ namespace CTRPluginFramework
                 if (_converting && i >= segS && i < segE)
                     Renderer::DrawRect(IntRect(x, kInputY + 2, widths[i], kInputH - 4), Color(40, 90, 200));
                 int y = kInputY + 1;
-                Renderer::DrawSysString(JpIme::Encode(_text[i]).c_str(), x, y, right + 20, theme.Input);
+                _DrawGlyph(_text[i], x, y, right + 20, theme.Input);
                 if (i >= lineS && i < lineE)
                     Renderer::DrawLine(x, kInputY + kInputH - 3, widths[i], Color::White, 1);
                 if (i + 1 == _cursor)
@@ -1329,6 +1758,13 @@ namespace CTRPluginFramework
                     Renderer::DrawSysString("辞書が無い：「3gxを更新」で入れる", kBoxX + 5, y, kBoxX + kBoxW, Color::Orange);
                 else
                     Renderer::DrawSysString("X か ここをタッチで変換", kBoxX + 5, y, kBoxX + kBoxW, Color::Gray);
+                if (_marks != nullptr)
+                {
+                    const IntRect r(kBoxX + kBoxW - kMarkW, kCandY + 2, kMarkW - 2, kCandH - 4);
+                    Renderer::DrawRect(r, Preferences::Settings.Keyboard.KeyBackground);
+                    Renderer::DrawRect(r, Color::Gray, false);
+                    DrawCentered("マーク", r, Preferences::Settings.Keyboard.KeyText);
+                }
                 return;
             }
 
