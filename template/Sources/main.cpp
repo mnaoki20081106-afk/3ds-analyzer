@@ -10,6 +10,7 @@
 #include "Updater.hpp"
 
 void AddGameMenu(CTRPluginFramework::PluginMenu &menu);   // Menu.cpp（menu.json から作る）
+void PluginReady(CTRPluginFramework::PluginMenu &menu) __attribute__((weak));   // 起動した時の用意がある 3gx だけが書く
 
 namespace CTRPluginFramework {
 using namespace SW;
@@ -56,6 +57,7 @@ int main(void) {
     menu->ShowWelcomeMessage(false);
     if (!IsSupportedBuild()) OSD::Notify("Unsupported game version", Color::Red);
     InitMenu(*menu);
+    if (PluginReady) PluginReady(*menu);
     dbg::AddressMonitorInit();
     dbg::WatchpointInit();
     dbg::BreakpointInit(*menu);
