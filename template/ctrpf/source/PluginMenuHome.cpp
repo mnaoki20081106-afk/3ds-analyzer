@@ -567,6 +567,7 @@ namespace CTRPluginFramework
 
     void PluginMenuHome::_RenderTop(void)
     {
+        Font::KeepRoom();
         const Color &selected = Preferences::Settings.MenuSelectedItemColor;
         const Color &unselected = Preferences::Settings.MenuUnselectedItemColor;
         const Color &maintext = Preferences::Settings.MainTextColor;

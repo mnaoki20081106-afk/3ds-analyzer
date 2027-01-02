@@ -2,6 +2,10 @@
 // 元の関数は Makefile が「弱い」印に変えるので、ここにある物が使われる（一覧は Makefile の FASTDRAW）
 #include <3ds.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include "CTRPluginFrameworkImpl/Graphics/Font.hpp"
 #include "CTRPluginFrameworkImpl/Graphics/Renderer.hpp"
 #include "CTRPluginFrameworkImpl/Graphics/PrivColor.hpp"
 #include "CTRPluginFrameworkImpl/System/Screen.hpp"
@@ -154,6 +158,69 @@ namespace CTRPluginFramework
         }
         if (offset > 0.f) { x = static_cast<int>(static_cast<float>(x) - offset); offset = 0.f; }
         return static_cast<int>(static_cast<float>(x) + glyph->xAdvance);
+    }
+}
+
+// 字の形の控え。元は 1 字ごとに小さい物を 3 つずつ取って一生残すので、大きい画面を開いている間に初めて出た字が、
+// 大きな空きの真ん中に残って空きを割る。64 字分ずつまとめて取り、メニューを出している間に先に取っておく
+namespace CTRPluginFramework
+{
+    u8 *GetOriginalGlyph(u32 glyphIndex);
+    void ShrinkGlyph(u8 *dest, u8 *src);
+
+    namespace
+    {
+        struct Kept { Glyph g; u32 index; Kept *next; u8 dots[0xE0]; };
+        Kept *g_kept[256];                         // 番号の下 8 ビットごとの列
+        Kept *g_spare;                             // まだ使っていない物
+        u32   g_spares;
+
+        bool MoreGlyphs(u32 n)
+        {
+            Kept *const k = static_cast<Kept *>(std::malloc(n * sizeof(Kept)));
+            if (!k) return false;
+            for (u32 i = 0; i < n; ++i) { k[i].next = g_spare; g_spare = &k[i]; }
+            g_spares += n;
+            return true;
+        }
+    }
+
+    Glyph *Font::CacheGlyph(u32 glyphIndex)
+    {
+        const u32 row = glyphIndex & 255;
+        for (Kept *k = g_kept[row]; k; k = k->next) if (k->index == glyphIndex) return &k->g;
+        _mutex.Lock();
+        Kept *k = g_kept[row];
+        while (k && k->index != glyphIndex) k = k->next;      // 待っている間に、別のスレッドが控えた
+        if (!k && (g_spare || MoreGlyphs(64) || MoreGlyphs(1)))
+        {
+            k = g_spare;
+            g_spare = k->next;
+            --g_spares;
+            std::memset(k->dots, 0, sizeof k->dots);
+            ShrinkGlyph(k->dots, GetOriginalGlyph(glyphIndex));
+            fontGlyphPos_s pos;
+            charWidthInfo_s *width;
+            Renderer::FontCalcGlyphPos(&pos, &width, static_cast<int>(glyphIndex), 0.5f, 0.5f);
+            k->g.xOffset = glyphIndex ? roundf(pos.xOffset) : 0.f;
+            k->g.xAdvance = floorf(glyphIndex ? pos.xAdvance - pos.xOffset : pos.xAdvance);
+            k->g.glyph = k->dots;
+            k->index = glyphIndex;
+            k->next = g_kept[row];
+            __dmb();                               // 中身を書き終えてから、見えるようにする
+            g_kept[row] = k;
+        }
+        _mutex.Unlock();
+        return k ? &k->g : nullptr;                // 空きが無ければ、そこで字を終わりにする
+    }
+
+    // メニューを出している間（大きい画面が無い時）に毎フレーム呼ぶ。次の画面で初めて出る字の分
+    void Font::KeepRoom(void)
+    {
+        if (g_spares >= 128) return;
+        _mutex.Lock();
+        MoreGlyphs(64);
+        _mutex.Unlock();
     }
 }
 

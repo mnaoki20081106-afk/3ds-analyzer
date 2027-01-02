@@ -47,7 +47,8 @@ LDFLAGS		:= -T $(TOPDIR)/3gx.ld $(ARCH) -Os -Wl,--gc-sections,--strip-discarded,
 FASTDRAW	:=	_ZN18CTRPluginFramework8Renderer9DrawRect2ERKNS_4RectIiEERKNS_5ColorES7_ \
 				_ZN18CTRPluginFramework8Renderer8DrawLineEiiiRKNS_5ColorEi \
 				_ZN18CTRPluginFramework8Renderer9DrawGlyphEPNS_10ScreenImplEPNS_5GlyphEiiNS_5ColorEm \
-				_ZN18CTRPluginFramework8Renderer9DrawGlyphEPNS_10ScreenImplEPNS_5GlyphEiiRfNS_5ColorEm
+				_ZN18CTRPluginFramework8Renderer9DrawGlyphEPNS_10ScreenImplEPNS_5GlyphEiiRfNS_5ColorEm \
+				_ZN18CTRPluginFramework4Font10CacheGlyphEm
 
 # lib/ に置いた物も使う（libcurl は updater.bin 用なので除く）
 LIBS		:= $(patsubst lib%.a,-l%,$(filter-out libcurl.a,$(notdir $(wildcard $(TOPDIR)/lib/*.a)))) -lctrpf -lctru -lm
