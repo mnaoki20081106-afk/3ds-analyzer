@@ -1262,7 +1262,7 @@ namespace CTRPluginFramework
                 if (_text.empty())
                 {
                     int ty = kInputY + 1;
-                    Renderer::DrawSysString("チートを検索", kBoxX + 8, ty, kBoxX + _inputW, Color::Gray);
+                    Renderer::DrawSysString(_search->Hint(), kBoxX + 8, ty, kBoxX + _inputW, Color::Gray);
                 }
             }
 

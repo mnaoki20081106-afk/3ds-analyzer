@@ -43,7 +43,8 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++20 -Wno-psabi
 ASFLAGS		:=	$(ARCH)
 LDFLAGS		:= -T $(TOPDIR)/3gx.ld $(ARCH) -Os -Wl,--gc-sections,--strip-discarded,--strip-debug,-Map,$(OUTPUT).map
 
-LIBS		:= -lctrpf -lctru -lm
+# lib/ に置いた物も使う（libcurl は updater.bin 用なので除く）
+LIBS		:= $(patsubst lib%.a,-l%,$(filter-out libcurl.a,$(notdir $(wildcard $(TOPDIR)/lib/*.a)))) -lctrpf -lctru -lm
 LIBDIRS		:= 	$(CTRPFLIB) $(CTRULIB) $(TOPDIR) $(PORTLIBS)
 
 #---------------------------------------------------------------------------------
