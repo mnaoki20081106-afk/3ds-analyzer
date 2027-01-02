@@ -11,4 +11,6 @@ int FolderShapeNow();
 void SetFolderShape(int i);
 // メニューのフォルダアイコンを今の形とこの色にする（CTRPF の FolderFilled を差し替える）
 void SetFolderColor(const CTRPluginFramework::Color &color);
+// ゲーミングの間、チェックボックスと歯車をこの色に（チェックは黒）。nullptr = 元の絵
+void SetIconGaming(const CTRPluginFramework::Color *color);
 }

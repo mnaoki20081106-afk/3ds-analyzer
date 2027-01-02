@@ -453,8 +453,10 @@ void ThemeTick() {
         InUse(kText + 3) = Color(c.r * 3 / 4, c.g * 3 / 4, c.b * 3 / 4);     // 選んでいない項目は少し暗く
         SetFolderColor(sFolder = InUse(kBorder) = c);
         GamingColor = &sFolder;
+        SetIconGaming(&c);
     } else if (was) {
         GamingColor = nullptr;
+        SetIconGaming(nullptr);
         UseColors();
     }
     was = on;
