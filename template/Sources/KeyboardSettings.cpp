@@ -19,8 +19,12 @@ constexpr u32 kMin = 1, kMax = 10, kDefault = 5;
 bool sFlickOnly = true;
 u32  sSense = kDefault;
 
-// 感度 1 = 20 ドット、5 = 12 ドット（元の値）、10 = 2 ドット
-void Use() { JpFlickDistance = 22 - 2 * static_cast<int>(sSense); }
+// 何ドット動かしたらフリックにするか。普通のフリックは 20 ドットより大きく動くので、低い側を広く取らないと違いが分からない。
+// 一番下の段のキーは下に 38 ドットしか動かせないので、32 まで
+void Use() {
+    static const int dots[kMax] = {32, 27, 22, 17, 12, 10, 8, 6, 4, 2};
+    JpFlickDistance = dots[sSense - 1];
+}
 
 void Load() {
     u32 d[3] = {};
