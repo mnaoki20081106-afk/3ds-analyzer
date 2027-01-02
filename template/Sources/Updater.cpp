@@ -80,9 +80,7 @@ void Run(MenuEntry *) {
     if (!Pack::Open("updater", f, at, fsize)) {
         if (File::Open(f, kExtFile, File::READ) == File::OPResult::SUCCESS) fsize = static_cast<u32>(f.GetSize());
         else {
-            MessageBox("アップデート", "3gx の中のアップデーターを読めませんでした。\n"
-                   "GitHub の dist の中の updater.bin を\n" +
-                   Utils::Format("/luma/plugins/%016llX/ext/", Process::GetTitleID()) + " に置いてください")();
+            MessageBox("アップデート", "3gx の中のアップデーターを読めませんでした。\n3gx を入れ直してください")();
             return;
         }
     }

@@ -29,8 +29,10 @@ P
 export DEVKITPRO="$D/devkitpro" DEVKITARM="$D/devkitpro/devkitARM" PATH="$D/devkitpro/tools/bin:$PATH"
 V=${V:-dev}; cd "$W"
 [ "$(cat .v 2>/dev/null)" = "$V" ] || { grep -rlE "PLUGIN_VERSION" --include=*.[ch]* --exclude-dir=Build . | xargs -r touch; echo "$V" > .v; }
+N=$(basename "$(ls ./*.plgInfo | head -1)" .plgInfo); for f in ./*.3gx ./*.elf ./*.map; do [ "$(basename "${f%.*}")" = "$N" ] || rm -f "$f"; done     # 名前を変える前の物を残さない
 make -j"$(nproc)" VERSION="$V" COMMIT=0 > make.log 2>&1 || { grep -nE 'error|undefined' make.log | head -20; exit 1; }
 grep -iE 'warning' make.log | grep -v BIT | head -5 || true
 ls -l ./*.3gx ./*.elf | awk '{print $5,$9}'
-[ "$V" = dev ] || [ ! -f tools/ext/updater/build.sh ] || { sh tools/ext/updater/build.sh > updater.log 2>&1 || { tail -20 updater.log; exit 1; }; find . -name updater.bin | xargs ls -l | awk '{print $5,$9}'; }
-[ ! -f tools/pack.py ] || python3 tools/pack.py ./*.3gx "$V"
+U=ext/updater.bin     # 3gx の名前を中に持つので、名前か部品が変わったら作り直す
+[ "$V" = dev ] && [ -f $U ] && [ -z "$(find Includes/Plugin.hpp tools/ext/updater -newer $U)" ] || [ ! -f tools/ext/updater/build.sh ] || { sh tools/ext/updater/build.sh > updater.log 2>&1 || { tail -20 updater.log; exit 1; }; find . -name updater.bin | xargs ls -l | awk '{print $5,$9}'; }
+[ ! -f tools/pack.py ] || python3 tools/pack.py "./$N.3gx" "$V"
