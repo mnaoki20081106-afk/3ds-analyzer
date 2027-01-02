@@ -21,7 +21,8 @@ void SetEntrySuffix(MenuEntry *entry, const std::string &suffix) {
     std::string n = entry->Name();
     const size_t p = n.rfind(" (");
     if (p != std::string::npos) n.erase(p);
-    entry->Name() = n + " (" + suffix + ")";
+    if (!suffix.empty()) n += " (" + (suffix.find(0x1B) == std::string::npos ? Cyan(suffix) : suffix) + ")";   // （）の中は必ず水色
+    entry->Name() = n;
 }
 
 static void PatchTick(MenuEntry *entry) {
